@@ -1,0 +1,144 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{titlesec}
+
+% --- Colores y Estilos ---
+\definecolor{primaryblue}{RGB}{24, 76, 120}
+\definecolor{secondaryblue}{RGB}{41, 128, 185}
+\definecolor{darkgray}{RGB}{35, 35, 35}
+\definecolor{lightgray}{RGB}{248, 249, 250}
+\definecolor{accentgreen}{RGB}{39, 174, 96}
+\definecolor{accentred}{RGB}{192, 57, 43}
+
+\titleformat{\section}{\Large\bfseries\color{primaryblue}}{\thesection.}{0.5em}{}[\titlerule]
+\titleformat{\subsection}{\large\bfseries\color{secondaryblue}}{\thesubsection.}{0.5em}{}
+
+\newtcolorbox{speechbox}[1][]{
+    colback=lightgray,
+    colframe=primaryblue,
+    fonttitle=\bfseries\large\color{white},
+    title=#1,
+    arc=3mm,
+    boxrule=1.2pt,
+    left=5mm, right=5mm, top=4mm, bottom=4mm
+}
+
+\newtcolorbox{actionbox}[1][]{
+    colback=white,
+    colframe=accentgreen,
+    fonttitle=\bfseries\color{white},
+    title=#1,
+    arc=2mm,
+    boxrule=1pt,
+    left=4mm, right=4mm, top=3mm, bottom=3mm
+}
+
+\newtcolorbox{defensebox}[1][]{
+    colback=white,
+    colframe=accentred,
+    fonttitle=\bfseries\color{white},
+    title=#1,
+    arc=2mm,
+    boxrule=1pt,
+    left=4mm, right=4mm, top=3mm, bottom=3mm
+}
+
+\begin{document}
+
+\begin{center}
+    {\Huge\textbf{\color{primaryblue}Guion de Exposici\'on Oral}}\\[0.4em]
+    {\Large\textbf{Diapositivas 1, 2 y 3 (Apertura, Roadmap y Problema de Big Data)}}\\[0.3em]
+    \textbf{Curso:} Sistemas de Procesamiento para Big Data -- UDP\\
+    \textbf{Profesor:} Dr. Nicolás Hidalgo \quad | \quad \textbf{Integrantes:} Agustín Pizarro, Eduardo Valenzuela, Benjamín Zúñiga\\
+    \textbf{Duraci\'on estimada para este bloque:} 3 minutos a 3 minutos y medio
+\end{center}
+
+\vspace{0.2cm}
+
+\begin{actionbox}[Recomendaciones para la Exposición]
+\begin{itemize}[leftmargin=5mm, itemsep=3pt]
+    \item \textbf{Tono:} Técnico, directo y calmado. Hablas como un ingeniero que ya revisó el código y midió el costo de I/O en disco.
+    \item \textbf{Cero muletillas de relleno:} Evita frases armadas como ``vamos a sumergirnos'', ``como todos saben'' o dramatizaciones forzadas. Explica los hechos técnicos con sus números exactos.
+    \item \textbf{Contacto visual:} Mira a la comisión y al profesor Nicolás Hidalgo. Usa la diapositiva solo para apoyar las cifras clave ($<60$ FLOPs, $10^{10}$ puntos, $t$ y $t-1$).
+\end{itemize}
+\end{actionbox}
+
+\vspace{0.2cm}
+
+\section{Slide 1: Portada del Hito 2}
+
+\begin{speechbox}[Texto para la Slide 1 -- Portada (Duración: $\sim$35 segundos)]
+\noindent ``Buenos días, profesor Nicolás y compañeros. Junto a Agustín Pizarro y Benjamín Zúñiga, hoy presentamos el segundo hito de nuestro proyecto: el estado del arte y la arquitectura propuesta para la estimación distribuida de peligro de incendios forestales en Chile entre 1960 y 2100.
+
+\vspace{0.25cm}
+\noindent El objetivo central es calcular el Canadian Fire Weather Index a escala climática continua para todo el país, utilizando Apache Spark y almacenamiento columnar en Parquet. En esta sesión revisaremos cómo la literatura existente aborda este desafío, cuáles son sus limitaciones frente a series de tiempo con estado y cómo diseñamos nuestra solución técnica para superarlas.''
+\end{speechbox}
+
+\vspace{0.3cm}
+
+\section{Slide 2: Project Roadmap \& Milestone Progress}
+
+\begin{speechbox}[Texto para la Slide 2 -- Hoja de Ruta (Duración: $\sim$45 segundos)]
+\noindent ``Para situar el avance del trabajo, esta lámina resume las seis etapas del proyecto.
+
+\vspace{0.25cm}
+\noindent En el primer hito cerramos la definición del problema y la delimitación de las fuentes de datos. Actualmente estamos en el hito dos, donde auditamos dieciocho artículos de la literatura técnica, contrastamos los paradigmas de procesamiento geoespacial y formalizamos una arquitectura en cuatro fases.
+
+\vspace{0.25cm}
+\noindent Nuestro siguiente paso inmediato, marcado como hito tres, es el montaje del entorno de experimentación en Docker. Vamos a levantar un clúster de Spark, almacenamiento S3 local con MinIO y un gemelo en Dask, controlando de forma estricta los límites de memoria RAM y núcleos de CPU mediante cgroups. Esto nos permitirá comparar de manera justa el rendimiento distribuido frente a implementaciones locales en las ventanas históricas de 2017 y 2023.''
+\end{speechbox}
+
+\newpage
+
+\section{Slide 3: The Core Challenge: Why Is This a Big Data Problem?}
+
+\begin{actionbox}[Indicación de Énfasis para la Slide 3]
+Esta diapositiva es el ancla técnica de toda la presentación. Aquí justificas ante un profesor de sistemas distribuidos por qué este proyecto pertenece a la asignatura y no a un script simple de Python. Marca con claridad el contraste entre cómputo aritmético liviano y el cuello de botella de I/O.
+\end{actionbox}
+
+\vspace{0.2cm}
+
+\begin{speechbox}[Texto para la Slide 3 -- El Problema Técnico (Duración: $\sim$1 minuto 40 segundos)]
+\noindent ``Antes de revisar los artículos de referencia, debemos responder una pregunta fundamental para este curso: ¿por qué el cálculo del peligro de incendios es un problema de sistemas de procesamiento para Big Data?
+
+\vspace{0.25cm}
+\noindent Si analizamos las ecuaciones del Canadian Fire Weather Index de forma aislada, el cálculo aritmético es muy liviano. Requiere menos de 60 operaciones de punto flotante por celda al día. Una CPU moderna procesa esa fórmula en microsegundos. El costo real del sistema está en el movimiento de los datos, el I/O en disco, la serialización y la transferencia por red. Esto se debe a cuatro restricciones concretas:
+
+\vspace{0.25cm}
+\noindent En primer lugar, la fusión multi-fuente. En Chile no existe una sola base de datos que contenga todas las variables del FWI con la resolución necesaria. Debemos combinar tres mallas espaciales desalineadas entre sí: CR2MET a 5 kilómetros, ERA5-Land a 9 kilómetros y las proyecciones climáticas NEX-GDDP-CMIP6 a 25 kilómetros. En conjunto superan los dos terabytes de datos descomprimidos y representan más de diez mil millones de puntos espacio-temporales ($10^{10}$) hacia el año 2100.
+
+\vspace{0.25cm}
+\noindent El segundo obstáculo es el reordenamiento de matrices o problema de corner-turn. Los repositorios climáticos almacenan la información en cortes temporales; cada archivo contiene una fotografía espacial de Chile para un día específico. Sin embargo, el algoritmo del FWI necesita leer la historia temporal continua de cada celda a lo largo de décadas. Si intentamos leer celda por celda sobre archivos NetCDF tradicionales, generamos millones de lecturas aleatorias pequeñas en disco que destruyen el rendimiento de almacenamiento, o bien obligamos al clúster a realizar un shuffle masivo de todos los datos por la red.
+
+\vspace{0.25cm}
+\noindent A esto se suma el tercer factor: la recurrencia con estado. El índice FWI modela el secado del combustible forestal día a día. El estado de humedad del día $t$ depende estrictamente del día $t-1$. Esta dependencia no es asociativa ni conmutativa, por lo que no admite reducciones paralelas estándar. Cuando plataformas como Google Earth Engine o nodos individuales de supercómputo intentan cargar estas cadenas temporales largas, agotan la memoria RAM y terminan en fallos por Out-of-Memory.
+
+\vspace{0.25cm}
+\noindent Por esta razón se justifica una arquitectura distribuida: reorganizamos el almacenamiento a formato Parquet indexado espacialmente por la malla hexagonal H3. Así pagamos el costo de reordenamiento una sola vez durante la ingesta y permitimos que las etapas posteriores ejecuten escaneos temporales locales sin tráfico de red.''
+\end{speechbox}
+
+\vspace{0.3cm}
+
+\section{Preguntas de Defensa Anticipadas (Comisión / Profesor)}
+
+\begin{defensebox}[Pregunta 1: «¿Por qué afirman que la fórmula toma menos de 60 FLOPs?»]
+\textbf{Respuesta técnica:}  
+«El FWI se compone de tres códigos de humedad de combustible (FFMC, DMC, DC) y tres índices de comportamiento de fuego (ISI, BUI, FWI). Cada índice se evalúa mediante ecuaciones empíricas polinomiales y exponenciales cerradas. El conteo directo de operaciones aritméticas por celda y por día suma entre 45 y 55 operaciones de punto flotante. Por eso insistimos en que el cuello de botella no es de CPU, sino de ancho de banda de memoria y serialización de datos.»
+\end{defensebox}
+
+\vspace{0.2cm}
+
+\begin{defensebox}[Pregunta 2: «¿Por qué usan H3 y no simplemente las coordenadas latitud/longitud de la grilla?»]
+\textbf{Respuesta técnica:}  
+«Porque las tres fuentes climáticas tienen resoluciones nativas distintas: 0.05 grados, 0.10 grados y 0.25 grados. Sus centroides espaciales no coinciden. El índice jerárquico hexagonal H3 asigna un identificador numérico entero de 64 bits a cada celda espacial. Esto nos permite unificar las tres fuentes en una misma clave de particionamiento para Spark, evitando joins espaciales costosos durante la etapa de cálculo recurrente.»
+\end{defensebox}
+
+\end{document}

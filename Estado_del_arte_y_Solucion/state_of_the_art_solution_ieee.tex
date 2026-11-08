@@ -3,21 +3,28 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
-\usepackage{graphicx}
-\usepackage{textcomp}
-\usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{array}
 \usepackage{url}
 \usepackage{cite}
-\usepackage{balance}
 
-\hyphenation{re-chunk-ing spatio-tem-po-ral par-ti-tion-ing me-ga-drought}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\dblfloatpagefraction}{0.85}
+
+\newcommand{\FFMC}{\mathrm{FFMC}}
+\newcommand{\DMC}{\mathrm{DMC}}
+\newcommand{\DC}{\mathrm{DC}}
+
+\hyphenation{re-chunk-ing spatio-tem-po-ral par-ti-tion-ing me-ga-drought col-um-nar par-al-lel-iza-tion}
 
 \begin{document}
 
-\title{Distributed Spatio-Temporal Processing of Massive Climate Grids for Fire Weather Index Estimation: State-of-the-Art and Architecture Design}
+\title{Distributed Processing of Multi-Decadal Spatio-Temporal Climate Grids for Stateful Fire Danger Estimation: A State-of-the-Art Review}
 
 \author{
     \IEEEauthorblockN{Agust\'in Pizarro, Eduardo Valenzuela, Benjam\'in Z\'u\~niga}
@@ -36,338 +43,295 @@
 \maketitle
 
 \begin{abstract}
-Wildfire danger in Chile has reached catastrophic levels due to a 15-year uninterrupted megadrought and extreme synoptic conditions adhering to the ``30-30-30'' rule. Operational fire danger assessment relies on the Canadian Forest Fire Weather Index (FWI) System, which is historically evaluated exclusively at sparse, physically vulnerable automatic weather stations (AWS), leaving hazardous spatial blind spots across complex Andean terrain. While high-resolution gridded climate products such as CR2MET v2.5 ($\sim$5~km) provide wall-to-wall spatial coverage, audit of official archives reveals they supply only daily precipitation and temperature extremes, entirely lacking relative humidity and surface wind. To achieve high-resolution, decadal FWI tracking across Chile, a multi-source distributed data pipeline is required to couple CR2MET with hourly ERA5-Land reanalysis and the 35-model NASA NEX-GDDP-CMIP6 climate projection ensemble.
+Estimating meteorological wildfire danger at high spatial resolution over continental domains requires evaluating recursive fuel-moisture models, such as the Canadian Forest Fire Weather Index (FWI) System, over decades of multi-source gridded climate data. In Chile, the national CR2MET v2.5 grid ($0.05^\circ$) provides daily precipitation and temperature extremes but no relative humidity or wind, so FWI estimation requires fusing it with atmospheric reanalyses and, for projections, with downscaled CMIP6 ensembles. Evaluating the FWI equations for one grid cell is cheap; the difficulty lies in organizing hundreds of millions of daily (and billions of hourly or ensemble) cell-states so that a nonlinear, state-dependent recurrence can be scanned along time without excessive I/O, data movement, or state-management overhead.
 
-Crucially, while the arithmetic evaluation of the recursive FWI formulas requires negligible CPU time per cell, the system-level challenge constitutes an authentic distributed systems bottleneck. We formalize this challenge through three distributed dimensions: (i) the \textit{Distributed Corner-Turn / Rechunking Shuffle Problem}, wherein source data stored in time-sliced spatial rasters (\texttt{[time, lat, lon]}) must be transposed across a cluster into cell-major time-series (\texttt{[cell\_id, time]}) to satisfy a 44-year non-commutative, stateful temporal recursion; (ii) multi-resolution spatio-temporal alignment across heterogeneous grids ($0.05^\circ$, $0.1^\circ$, and $0.25^\circ$); and (iii) long-term Markovian state persistence and checkpointing. 
-
-In this paper, we conduct a rigorous, verified state-of-the-art review covering 18 foundational and contemporary works across distributed processing engines, scientific array frameworks, and fire climatology. We provide a taxonomic comparison demonstrating that existing array systems fail to address multi-decadal, time-recursive stateful scans. Finally, we design a 4-stage distributed architecture using Apache Spark over columnar Apache Parquet with zero-shuffle spatial-first partitioning, evaluated against a Dask/Zarr baseline in a resource-constrained containerized Docker cluster.
+This paper reviews more than thirty sources, including peer-reviewed papers, technical reports, and dataset and software documentation, across five areas: (i) distributed dataflow engines and performance analysis, (ii) distributed processing of multidimensional spatiotemporal arrays, (iii) columnar storage and array rechunking, (iv) stateful distributed processing and temporal parallelization of recurrences, and (v) large-scale gridded fire-weather computation. We examine each study on its own merits (how it structures, indexes, and optimizes large scientific datasets) and then synthesize the trade-offs relevant to stateful gridded workloads. Guided by this evidence, we briefly outline a preliminary technology stack to be prototyped and benchmarked in the next phase of the project.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Distributed Computing, Big Data Systems, Apache Spark, Columnar Storage, Fire Weather Index, Climate Tensors, Rechunking Shuffle, CR2MET, ERA5-Land.
+State-of-the-art review, distributed systems, spatiotemporal arrays, columnar storage, array rechunking, stateful processing, Fire Weather Index, climate data fusion.
 \end{IEEEkeywords}
 
-\section{Introduction and Problem Formalization}
+\section{Introduction and Problem Decomposition}
 
-\subsection{Context and Motivation}
-During the last decade, Central and Southern Chile have faced devastating wildfire megaseasons, most notably the 2017 ``Tormenta de Fuego'' ($>570,000$~ha burned) and the 2023 disaster ($>430,000$~ha, 26 fatalities)~\cite{cordero2024extreme, bowman2019human}. These catastrophes stem from the interplay of a 15-year uninterrupted megadrought~\cite{garreaud2020central}, extensive contiguous monoculture plantations of flammable pine and eucalyptus, and recurrent heatwaves governed by the empirical ``30-30-30'' rule (temperature $T > 30^\circ\text{C}$, relative humidity $RH < 30\%$, and 10~m wind speed $W > 30\text{ km/h}$).
+\subsection{Domain Motivation}
+Since 2010, central Chile has experienced an uninterrupted sequence of dry years with mean rainfall deficits of 20--40\%, the so-called Mega Drought~\cite{garreaud2020central}. Fire activity has risen sharply over the same period: the 2017 fires burned more than 5{,}000~km$^2$~\cite{bowman2019human}, and about 1.7~million~ha burned during the last decade, tripling the figure of the previous decade, with six of the seven most destructive fire seasons on record occurring since 2014~\cite{cordero2024extreme}.
 
-Operational fire management agencies, including the Chilean National Forestry Corporation (CONAF) and the National Disaster Prevention and Response Service (SENAPRED), rely on the Canadian Forest Fire Danger Rating System (CFFDRS) and its core subsystem, the Fire Weather Index (FWI)~\cite{vanwagner1987development}. The FWI models the physical drying and moisture dynamics across three distinct forest floor organic layers:
-\begin{enumerate}
-    \item \textbf{Fine Fuel Moisture Code (FFMC):} Surface litter and cured fine fuels (fast response: 16--24~h timelag).
-    \item \textbf{Duff Moisture Code (DMC):} Moderately compacted decomposing organic material ($\sim$12-day timelag).
-    \item \textbf{Drought Code (DC):} Deep, compacted organic soil layers, serving as a seasonal indicator of cumulative megadrought ($\sim$52-day timelag).
-\end{enumerate}
-These fuel moisture codes drive three intermediate fire behavior indices: the Initial Spread Index (ISI), Buildup Index (BUI), and the composite Fire Weather Index (FWI) representing frontal flame intensity~\cite{wotton2009interpreting}.
+A standard tool for quantifying meteorological fire danger is the Canadian Forest Fire Weather Index (FWI) System~\cite{vanwagner1987development, wotton2009interpreting}, which is widely used beyond Canada, including in global fire-danger reanalyses and climate projections~\cite{vitolo2020era5, quilcaille2023fire}. The FWI System tracks the moisture of three fuel layers through three daily codes, the Fine Fuel Moisture Code (FFMC), the Duff Moisture Code (DMC), and the Drought Code (DC), and combines them into the Initial Spread Index (ISI), the Buildup Index (BUI), and the FWI.
 
-\subsection{The Spatial Monitoring Bottleneck and CR2MET Shortfall}
-Historically, FWI is evaluated exclusively at physical Automated Weather Stations (AWS) operated by the Chilean Weather Service (DMC) and the Water Directorate (DGA). However, Chile's rugged Andean topography creates steep microclimatic gradients across narrow longitudinal spans. The AWS network is sparse, predominantly urban or coastal, and subject to sensor destruction during wildfires. Consequently, critical rural forest interfaces remain unmonitored ``blind spots'' where ignitions propagate undetected.
+Computing the FWI continuously over Chile, rather than at a sparse set of weather stations, requires gridded inputs. The national \textbf{CR2MET v2.5} product~\cite{boisier2023cr2met} provides daily precipitation and maximum/minimum temperature on a regular $0.05^\circ$ grid for 1960--2021, but it does not include relative humidity ($H$), required by the FFMC and DMC, or wind speed ($W$), required by the FFMC and ISI. Gridded FWI estimation therefore requires fusing CR2MET with an atmospheric reanalysis such as \textbf{ERA5-Land} (hourly, $0.1^\circ$, 1950--present)~\cite{munoz2021era5land} and, for future scenarios, with \textbf{CMIP6} projections~\cite{eyring2016cmip6}, which are available in statistically downscaled daily form at $0.25^\circ$ for 35 global climate models through NEX-GDDP-CMIP6~\cite{thrasher2022nexgddp}.
 
-To overcome AWS sparsity, climate researchers developed gridded products such as \textbf{CR2MET v2.5}~\cite{boisier2023cr2met}, which models daily climate over continental Chile on a regular $0.05^\circ \times 0.05^\circ$ grid ($\sim$5~km resolution, comprising $\sim$20,000 active land cells from 1960 to 2021). 
-
-However, an audit of the official CR2MET v2.5 distribution (Zenodo record \texttt{10.5281/zenodo.7529682}) reveals a critical operational shortfall: **CR2MET v2.5 exclusively provides daily precipitation (\texttt{pr}) and extreme temperatures (\texttt{tmin}, \texttt{tmax})**. It does \textit{not} provide relative humidity ($RH$) or wind speed ($W$), which are mandatory terms in the differential drying equations of FFMC and ISI. 
-
-Therefore, constructing a continuous wall-to-wall FWI database over Chile is impossible using CR2MET alone. It strictly requires a \textbf{multi-source distributed data fusion pipeline} that couples CR2MET's $0.05^\circ$ topographic precipitation/temperature with hourly atmospheric moisture ($T_d$) and vector wind components ($u_{10}, v_{10}$) from ECMWF's **ERA5-Land** reanalysis ($0.1^\circ$ grid, 1950--present)~\cite{munoz2021era5land}, and projects historical risk forward across the 35 General Circulation Models (GCMs) and 4 Shared Socioeconomic Pathways (SSPs) of the **NASA NEX-GDDP-CMIP6** ensemble ($0.25^\circ$ grid, 1950--2100)~\cite{quilcaille2023fire}.
-
-\subsection{The Distributed Systems Challenge: Why is FWI Genuine Big Data?}
-At first glance, evaluating the empirical equations of the Canadian FWI might appear computationally trivial. For a single grid cell on a single day, the algebraic formulas for FFMC, DMC, and DC require fewer than 60 floating-point operations (FLOPs). Consequently, evaluating $3.2 \times 10^8$ cell-days on a modern CPU executing at several GFLOPs would theoretically take only a few seconds if all data resided in contiguous L1/L2 cache. 
-
-The true challenge is fundamentally an **I/O, memory hierarchy, and distributed network communication bottleneck**, characterized by three core system properties:
-
-\subsubsection{The Distributed Corner-Turn (Rechunking Shuffle) Problem}
-Let $\mathcal{S}_{c,t} = \langle FFMC_{c,t}, DMC_{c,t}, DC_{c,t} \rangle \in \mathbb{R}^3$ denote the state vector of cell $c \in \{1, \dots, N_c\}$ at day $t \in \{1, \dots, T\}$, and let $\mathbf{x}_{c,t} = \langle T_{c,t}, RH_{c,t}, W_{c,t}, P_{c,t} \rangle \in \mathbb{R}^4$ be the input forcing. The state transition is governed by:
+\subsection{Scale and Computational Sub-Problems}
+Let $\mathcal{S}_{c,t} = \langle \FFMC_{c,t}, \DMC_{c,t}, \DC_{c,t} \rangle$ be the moisture state of cell $c$ on day $t$, and let $\mathbf{x}_{c,t} = \langle T_{c,t}, H_{c,t}, W_{c,t}, r_{c,t} \rangle$ be the forcing (temperature, relative humidity, wind speed, and 24-h rainfall). Each code evolves as
 \begin{equation}
 \label{eq:recurrence}
-\mathcal{S}_{c,t} = \Phi\left(\mathcal{S}_{c,t-1},\, \mathbf{x}_{c,t},\, \text{month}(t),\, \text{lat}(c)\right)
+\mathcal{S}_{c,t} = \Phi\left(\mathcal{S}_{c,t-1},\, \mathbf{x}_{c,t},\, m(t),\, \varphi_c\right),
 \end{equation}
-Because the physical drying functions inside $\Phi$ are exponential, piecewise-linear, and conditioned on rainfall saturation thresholds, $\Phi$ is \textbf{strictly non-commutative and non-associative across time}:
-\begin{equation}
-\Phi(\Phi(\mathcal{S}, \mathbf{x}_1), \mathbf{x}_2) \neq \Phi(\Phi(\mathcal{S}, \mathbf{x}_2), \mathbf{x}_1)
-\end{equation}
-Thus, time cannot be folded via a parallel tree reduction ($O(\log T)$). The temporal trajectory must be evaluated sequentially as a prefix scan of length $T$ for each spatial cell $c$.
+where $m(t)$ is the month and $\varphi_c$ the latitude, and a single update involves only a short, fixed sequence of arithmetic and transcendental operations.
 
-Crucially, raw climate datasets (NetCDF-4/GRIB2) are archived in \textbf{time-major order} (\texttt{[time, lat, lon]}), where each 2D file represents a spatial map at time $t$. If a single node attempts to read the 44-year time series of cell $c$, it must perform $T \approx 16,000$ non-contiguous, fragmented disk seeks across thousands of compressed NetCDF chunk boundaries. This produces a \textit{Read Amplification Factor} exceeding $10^3\times$, collapsing throughput. 
+At the daily scale the data volume is moderate. CR2MET's 1960--2021 record spans $N_t = 22{,}646$ days. An area-based estimate of $N_c \approx 3 \times 10^4$ land cells (continental Chile, $\approx 7.6 \times 10^5$~km$^2$, divided by the $\approx 25$~km$^2$ area of a $0.05^\circ$ cell at mid-latitudes) gives $\approx 7 \times 10^8$ daily cell-states, or $\approx 2.7$~GB per \texttt{float32} variable. A complete set of inputs and outputs therefore amounts to tens of gigabytes, which fits in the memory of a single large workstation. The volume grows by a factor of 24 when hourly ERA5-Land forcing is used at the same resolution ($\approx 1.6 \times 10^{10}$ cell-hours), as required by hourly FWI formulations (Section~II-E), and grows again with the number of model--scenario combinations in climate ensembles. Whether a distributed system is justified is thus an empirical question that depends on the configuration, a point we return to in Sections~II-A and~III-C.
 
-Conversely, if $P$ distributed worker nodes ingest time-sliced blocks in parallel, no single worker possesses the contiguous history of any spatial cell. Grouping observations by cell requires an **all-to-all distributed transpose (corner-turn shuffle)** that transfers:
-\begin{equation}
-V_{\text{shuffle}} \approx \left(1 - \frac{1}{P}\right) \cdot N_c \cdot T \cdot |\mathbf{x}|
-\end{equation}
-across cluster interconnects. For hundreds of gigabytes of climate tensors, an unoptimized shuffle triggers severe network saturation, JVM memory pressure, and out-of-memory (OOM) failures.
+Because the source data are archived as time-major arrays while the recurrence must be scanned along time for each cell, the core difficulties are storage layout, data movement, and state management rather than arithmetic. We structure the review around four questions:
+\begin{itemize}
+    \item \textbf{Q1 (Distributed spatiotemporal processing):} How do distributed frameworks ingest, index, partition, and join multidimensional climate arrays (NetCDF, HDF, Zarr) and geospatial vector data?
+    \item \textbf{Q2 (Storage layout and rechunking):} How do storage systems handle the mismatch between data archived as time-major 3D arrays (\texttt{[time, lat, lon]}, i.e., one 2D raster per timestep) and workloads that scan long time series per cell (\texttt{[cell, time]})?
+    \item \textbf{Q3 (Stateful recurrences and overheads):} How do distributed engines execute nonlinear, state-dependent temporal recurrences with fault-tolerant state, under which conditions can the time axis itself be parallelized, and how should distributed overheads be benchmarked against single-node baselines?
+    \item \textbf{Q4 (Gridded fire-weather pipelines):} How have global and regional studies computed gridded FWI, harmonized input variables, and initialized the moisture codes?
+\end{itemize}
 
-\subsubsection{Multi-Resolution Spatio-Temporal Join}
-Coupling CR2MET ($0.05^\circ$, daily), ERA5-Land ($0.1^\circ$, hourly), and CMIP6 ($0.25^\circ$, multi-model daily) requires continuous bilinear regridding and psychrometric derivation of relative humidity from dewpoint temperature ($T_d$) via the Magnus-Tetens formula. This spatial join expands the evaluation domain to $>7.7 \times 10^9$ hourly state updates for historical reanalysis and $>1.5 \times 10^{10}$ projections across the 35 CMIP6 GCMs.
+\section{State of the Art}
 
-\subsubsection{Stateful Checkpointing and Fault Tolerance}
-Because the Drought Code has a 52-day memory and accumulates deficits across multi-year droughts, worker failures during long-running batch iterations could cause catastrophic recomputation of RDD lineages. The engine must decouple long time-series into bounded epochs with distributed state checkpointing.
+We examine prior work in five areas, describing for each contribution its target workload, internal mechanisms, optimizations, and reported findings.
 
-\section{Related Work}
+\subsection{Distributed Dataflow Engines and Performance Analysis}
+Dean and Ghemawat's \textbf{MapReduce}~\cite{dean2008mapreduce} expressed cluster computations as user-defined \texttt{map} and \texttt{reduce} functions, with a runtime that parallelizes execution, handles machine failures, and schedules inter-machine communication. Intermediate key-value pairs are written to local disk after the map phase and fetched across the network during the shuffle that precedes the reduce phase, so multi-pass algorithms pay disk and network costs at every stage boundary.
 
-We classify the state-of-the-art into three distinct research pillars, totaling 18 verified references evaluated according to the criteria defined in~\cite{paperinstructions}.
+Zaharia et al. introduced \textbf{Resilient Distributed Datasets (RDDs)}~\cite{zaharia2012resilient}, the abstraction underlying Apache Spark: immutable, partitioned collections that can be cached in cluster memory and rebuilt after failures from coarse-grained lineage instead of replication. The paper distinguishes \textit{narrow dependencies}, in which each parent partition feeds at most one child partition and stages can be pipelined on one node, from \textit{wide dependencies}, which require a shuffle, and it lets applications control partitioning through hash and range partitioners. The authors report speedups of up to $20\times$ over Hadoop on iterative applications, which they attribute mainly to keeping working sets in memory across iterations.
 
-\subsection{Distributed Big Data Systems and Columnar Formats}
-The foundation of modern distributed data processing originated with Dean and Ghemawat's **MapReduce**~\cite{dean2008mapreduce}. While MapReduce introduced resilient large-scale parallel primitives, its mandatory materialization of intermediate states to disk after every map and reduce phase renders multi-decadal recursive scans computationally intractable. 
+Armbrust et al. presented \textbf{Spark SQL}~\cite{armbrust2015sparksql}, which adds a relational DataFrame API and the extensible \textit{Catalyst} optimizer. Catalyst applies rule-based and cost-based transformations, including predicate pushdown and column pruning into external data sources, and generates JVM bytecode for expression evaluation at runtime; Spark SQL also provides a columnar in-memory cache.
 
-To overcome disk I/O bottlenecks, Zaharia et al. developed **Apache Spark** and Resilient Distributed Datasets (RDDs)~\cite{zaharia2012resilient}, introducing in-memory fault-tolerant abstractions. Spark enables fine-grained control over partitioning through custom hash and range partitioners, allowing narrow lineage dependencies that avoid network shuffles. 
+To locate where analytics frameworks actually spend time, Ousterhout et al.~\cite{ousterhout2015making} introduced \textit{blocked-time analysis}, which estimates how much job completion time would improve if a resource (disk or network) were infinitely fast. Across SQL benchmark and production Spark workloads, they found that CPU, and not I/O, was often the bottleneck, that improving network performance could reduce median job completion time by at most 2\%, and that optimizing disk could reduce it by at most 19\%. They attribute much of the CPU time to (de)serialization and (de)compression.
 
-Building upon RDDs, Armbrust et al. introduced **Spark SQL**~\cite{armbrust2015sparksql}, which incorporates the Catalyst query optimizer and the Tungsten execution engine. Catalyst automates logical-to-physical query plan transformations, pushdown predicates, and columnar projection, significantly reducing serialization overhead between the JVM and native memory. For streaming workloads, Armbrust et al. presented **Structured Streaming**~\cite{armbrust2018structured}, providing declarative stateful APIs (\texttt{mapGroupsWithState}) with end-to-end exactly-once guarantees. 
+McSherry, Isard, and Murray proposed the \textbf{COST} metric (\textit{Configuration that Outperforms a Single Thread})~\cite{mcsherry2015scalability}: the hardware configuration a distributed platform needs before it outperforms a competent single-threaded implementation of the same task. Comparing measurements reported for data-parallel systems at SOSP and OSDI with single-threaded implementations running on a laptop, they found that many systems had a COST of often hundreds of cores, or never outperformed one thread in any reported configuration. Their argument is that scalability measured relative to the same system on one worker can hide large constant-factor overheads.
 
-In parallel, Carbone et al. investigated state management within **Apache Flink**~\cite{carbone2017state}, demonstrating that continuous event-driven stream processing with asynchronous Chandy-Lamport state snapshotting can achieve sub-second stateful updates. 
+\subsection{Distributed Processing of Multidimensional Spatiotemporal Arrays}
+General-purpose engines were designed for records and tables rather than self-describing multidimensional formats such as NetCDF and HDF, which has motivated a line of work on scientific array processing.
 
-Complementing execution engines, Melnik et al. developed **Dremel**~\cite{melnik2010dremel}, introducing nested columnar storage schemes that served as the architectural blueprint for **Apache Parquet**. Parquet utilizes dictionary encoding, bit-packing, and run-length encoding (RLE) to deliver high compression ratios alongside embedded min/max block statistics for efficient data skipping (*predicate pushdown*).
+Li et al.~\cite{li2017spatiotemporal} proposed a spatiotemporal indexing approach for processing big climate data with MapReduce. The data are stored in HDFS in their original, native file format, and the index bridges the logical array-based data model and the physical data layout, enabling fast retrieval for spatiotemporal queries without converting the files to another format.
 
-\subsection{Scientific Array Computing and Geospatial Engines}
-The adaptation of big data frameworks to multi-dimensional scientific arrays has been widely explored. Palamuttam et al. introduced **SciSpark**~\cite{palamuttam2015scispark}, extending Spark with a specialized array abstraction (\texttt{sciRDD}) to perform distributed weather event detection from NetCDF files. However, SciSpark's partitioner divides data across spatial 2D slices at fixed timestamps, which fails to support longitudinal, time-recursive scans without continuous network re-partitioning. 
+Palamuttam et al. developed \textbf{SciSpark}~\cite{palamuttam2015scispark}, which extends Spark with the Scientific RDD (\textbf{sRDD}) and the \textbf{sciTensor}, a self-describing collection of variable arrays with an attached metadata table that can be queried inside sRDD transformations. Its driving use case is the parallelization of the ``Grab 'em, Tag 'em, Graph 'em'' algorithm for detecting and tracking Mesoscale Convective Complexes in satellite infrared data: cloud elements are identified within each timestep's grid and then linked across consecutive timesteps in a graph.
 
-Hu et al. developed **ClimateSpark**~\cite{hu2018climatespark}, an in-memory distributed computing framework tailored to big climate data analytics. ClimateSpark integrates a spatiotemporal index over HDFS blocks to optimize reading NetCDF chunks. Similarly, Li et al.~\cite{li2016spatiotemporal} demonstrated spatiotemporal indexing structures on MapReduce to reduce read amplification in MERRA reanalysis datasets. Nonetheless, both frameworks target commutative and associative spatio-temporal reductions (such as global monthly means or regional variance) rather than non-commutative stateful prefix scans.
+Hu et al. proposed \textbf{ClimateSpark}~\cite{hu2018climatespark}, an in-memory framework for climate data analytics. As in~\cite{li2017spatiotemporal}, a spatiotemporal index bridges the logical array model and the physical, chunked layout of NetCDF/HDF files; a customized \texttt{ClimateRDD} aligns Spark tasks with data chunks and exploits data locality, and the framework integrates Spark SQL and Apache Zeppelin notebooks for interactive spatiotemporal queries and statistics.
 
-For vector and raster geospatial operations, Yu, Zhang, and Sarwat introduced **GeoSpark** (now **Apache Sedona**)~\cite{yu2018spatial}, which embeds spatial indexing (R-tree and Quad-tree) and spatial partitioning into Spark. GeoSpark achieves scalable spatial joins between point sets and polygons, which is critical for intersecting gridded climate rasters with administrative commune boundaries and active fire detections. 
+At planetary scale, Gorelick et al. described \textbf{Google Earth Engine (GEE)}~\cite{gorelick2017google}. GEE stores imagery as tiled, multi-resolution pyramids (with $256 \times 256$-pixel tiles) and evaluates user scripts lazily as functional expression graphs whose output tiles are computed in parallel at the requested scale. This model is efficient for per-pixel map algebra and for reductions over image collections. It does not offer a primitive for carrying state along long time series; expressing a daily recurrence would require chaining $\sim 2\times 10^4$ dependent steps through \texttt{ImageCollection.iterate()}, which we expect to be costly under a tile-local, lazily evaluated model. This last point is our inference rather than a result reported in~\cite{gorelick2017google}.
 
-On the public cloud, Gorelick et al. established **Google Earth Engine (GEE)**~\cite{gorelick2017google}, a planetary-scale platform for earth observation data. While GEE provides seamless spatial map algebra over multi-petabyte satellite archives, its computational model is fundamentally optimized for stateless, per-pixel 2D image operations. Expressing multi-decadal recursive scans in GEE via \texttt{ee.ImageCollection.iterate()} rapidly exceeds platform recursion limits and user memory budgets, causing pipeline aborts.
+In the scientific Python ecosystem, Rocklin presented \textbf{Dask}~\cite{rocklin2015dask}, which represents large arrays as grids of NumPy blocks and executes blocked algorithms as task graphs, with a dynamic scheduler whose task-ordering heuristics aim to keep memory use low and thus enable out-of-core computation. Hoyer and Hamman's \textbf{xarray}~\cite{hoyer2017xarray}, which provides labeled N-dimensional arrays based on the netCDF data model and can use Dask as a parallel backend, makes these computations available through coordinate-aware operations such as \texttt{map\_blocks} and \texttt{apply\_ufunc}.
 
-Within the scientific Python ecosystem, Rocklin presented **Dask**~\cite{rocklin2015dask}, which, combined with Hoyer and Hamman's **xarray**~\cite{hoyer2017xarray}, forms the foundation of the **Pangeo** initiative. Abernathey et al.~\cite{abernathey2021cloud} synthesized the requirements for cloud-native scientific repositories, identifying the fundamental tension between time-chunked and space-chunked layouts in **Zarr** and NetCDF storage. They developed *Rechunker*, a distributed library that coordinates intermediate, two-phase array transpositions in object stores.
+For vector geometry, Yu, Zhang, and Sarwat described \textbf{GeoSpark} (now Apache Sedona)~\cite{yu2018spatial}, which extends Spark with Spatial RDDs, spatial SQL, global spatial partitioning (e.g., uniform grids, Quad-Trees, KDB-Trees), and local per-partition indexes (R-Trees, Quad-Trees) to support distributed range queries, $k$NN queries, and spatial joins.
 
-\subsection{Fire Weather Climatology and Chile Wildfire Dynamics}
-The physical underpinnings of the Canadian FWI system were formalized by Van Wagner~\cite{vanwagner1987development}. Recently, the Canadian Forest Service Fire Danger Group released the **FWI2025** update~\cite{cfs2025fwi}, which introduces the *Hourly Fine Fuel Moisture Code* (Hourly FFMC) to capture diurnal drying cycles, overnight moisture recovery, and shifting peak burning windows. 
+\subsection{Columnar Storage Layouts and Array Rechunking}
+Melnik et al. described \textbf{Dremel}~\cite{melnik2010dremel}, an interactive query system for read-only nested data that combines multi-level execution trees with a columnar storage representation for nested records, based on repetition and definition levels; the authors report aggregation queries over trillion-row tables in seconds. Apache \textbf{Parquet} adopted Dremel's record-shredding approach. Its file format specification~\cite{parquetspec} organizes data into row groups, column chunks, and pages; defines dictionary, run-length, and bit-packing encodings; supports pluggable compression codecs (e.g., Snappy and Zstandard); and stores column statistics such as minimum and maximum values in the file metadata, which readers can use to skip row groups that cannot satisfy a filter.
 
-At the global scale, Vitolo et al.~\cite{vitolo2020era5} established the Global ECMWF Fire Forecasting (GEFF) reanalysis dataset using ERA5 at a $0.25^\circ$ ($\sim$28~km) spatial resolution. Similarly, Quilcaille et al.~\cite{quilcaille2023fire} computed global FWI projections under CMIP6 scenarios from 1850 to 2100 at coarse grid scales ($1^\circ$--$2^\circ$). 
+In the geosciences, Abernathey et al.~\cite{abernathey2021cloud} defined \textit{cloud-native data repositories} and argued for analysis-ready, cloud-optimized (ARCO) formats loosely coupled with data-proximate computing. They describe Pangeo's prototype implementation built on open-source scientific Python tools, which, by combining an ARCO data catalog with on-demand distributed computing, lets users process data at rates exceeding 10~GB/s. In chunked formats such as Zarr, each chunk is stored as an independent object, so many chunks can be read concurrently, but a reader must fetch whole chunks.
 
-In Chile, Garreaud et al.~\cite{garreaud2020central} characterized the dynamical atmospheric drivers of the Central Chile megadrought, demonstrating an ongoing $30\%$ regional rainfall deficit. Boisier~\cite{boisier2023cr2met} produced the CR2MET v2.5 high-resolution precipitation and temperature grids. Cordero et al.~\cite{cordero2024extreme} and Bowman et al.~\cite{bowman2019human} proved that extreme fire weather driven by ENSO and anthropogenic warming tripled the burned area in Central Chile over the last decade, underscoring the urgent necessity of high-resolution, continuous fire hazard tracking.
+Chunk shape therefore determines the cost of each access pattern. As a simple illustration (our arithmetic, not a measurement), if a $[N_t, N_y, N_x]$ array is stored with one $[1, N_y, N_x]$ chunk per timestep, reading the full series of a single cell requires fetching all $N_t$ chunks, i.e., reading $N_y N_x$ times more data than needed; for CR2MET's $800 \times 220$ grid~\cite{boisier2023cr2met} that is a factor of $1.76 \times 10^5$. Converting between layouts is the rechunking (``corner-turn'') problem. The \textbf{Rechunker} package from the Pangeo community~\cite{rechunkerdocs} performs this conversion disk-to-disk under a user-specified per-worker memory limit: it computes the largest read and write blocks that fit in memory and, when they cannot be reconciled directly, writes an intermediate copy with a compatible chunk layout. The resulting plan is embarrassingly parallel and its number of tasks is bounded by the numbers of source, intermediate, and target chunks, avoiding the large task graphs and out-of-memory failures that a naive all-to-all rechunk can cause.
 
-\begin{table*}[t]
+\subsection{Stateful Processing and Temporal Parallelization of Recurrences}
+When results depend on accumulated history ($\mathcal{S}_t = \Phi(\mathcal{S}_{t-1}, \mathbf{x}_t)$), a system must store state, recover it after failures, and respect sequential dependencies.
+
+Carbone et al.~\cite{carbone2017state} described state management in \textbf{Apache Flink}. Application state is declared explicitly to the system, which allows it to be partitioned by key and committed transparently to persistent storage through in-memory or out-of-core backends. Flink's pipelined, in-flight snapshotting mechanism produces lightweight, consistent, distributed snapshots of application state without interrupting execution, and these snapshots support fault tolerance, reconfiguration, and version management through coarse-grained rollback. The underlying Asynchronous Barrier Snapshotting (ABS) algorithm, which injects barriers into the input streams and persists operator state without logging in-flight records in acyclic dataflows, was introduced earlier by Carbone et al.~\cite{carbone2015lightweight}.
+
+Armbrust et al. developed \textbf{Structured Streaming}~\cite{armbrust2018structured}, which treats a stream as an unbounded table and executes queries incrementally on the Spark SQL engine, using write-ahead logs and versioned state stores to provide exactly-once semantics with replayable sources and idempotent sinks. Its \texttt{mapGroupsWithState} and \texttt{flatMapGroupsWithState} operators allow arbitrary user-defined state updates per key.
+
+A separate line of work studies whether a recurrence of length $N_t$ can be parallelized along time. Blelloch~\cite{blelloch1990prefix} showed that the prefix results of any binary \textbf{associative} operator $\oplus$ can be computed by a parallel scan with $O(N_t)$ total work and $O(\log N_t)$ depth. Commutativity is not required. A first-order recurrence $s_t = f_t(s_{t-1})$ always fits this form in principle, because function composition is associative; the practical requirement is that compositions $f_k \circ \dots \circ f_j$ admit a compact, fixed-size representation that can be combined in constant time. Martin and Cundy~\cite{martin2018parallelizing} exploited this for linear recurrences $\mathbf{h}_t = \boldsymbol{\Lambda}_t \mathbf{h}_{t-1} + \mathbf{x}_t$, whose compositions remain affine, to parallelize linear recurrent neural networks over sequence length. S\"arkk\"a and Garc\'ia-Fern\'andez~\cite{sarkka2021temporal} defined elements and associative operators that pose general Bayesian filtering and smoothing as all-prefix-sums problems and derived closed-form versions for linear/Gaussian models, reducing the time complexity of smoothing from linear to logarithmic. In both works, closed-form operators are available for linear (or linear/Gaussian) dynamics; for general nonlinear transitions no such fixed-size representation is guaranteed.
+
+\subsection{Large-Scale Gridded Fire-Weather Computation and Climate Datasets}
+
+\begin{table*}[!t]
 \centering
-\caption{Taxonomic Comparison of Distributed Processing Systems on Multi-Decadal Gridded Climate Workloads}
-\label{tab:taxonomy}
-\small
-\begin{tabularx}{\textwidth}{l p{2.0cm} p{2.0cm} X X p{3.8cm}}
+\caption{Synthesis of Representative Studies Reviewed in Section~II}
+\label{tab:literature_taxonomy}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabularx}{\textwidth}{L{2.55cm} L{2.15cm} Y Y Y}
 \toprule
-\textbf{System / Framework} & \textbf{Data Model} & \textbf{Primary Storage Layout} & \textbf{Stateful Temporal Recursion} & \textbf{Shuffle Overhead on Corner-Turn} & \textbf{Primary Research Gap vs. Our Approach} \\
+\textbf{Study \& Venue} & \textbf{Target Data \& Scale} & \textbf{Core Mechanism / Optimization} & \textbf{Reported Finding} & \textbf{Implications \& Limitations for Gridded FWI} \\
 \midrule
-\textbf{MapReduce}~\cite{dean2008mapreduce} & Key-Value pairs & Flat HDFS files (row-oriented) & No native support (disk-bound loops) & Extreme (disk-spill on all map-reduce barriers) & Prohibitive I/O latency when chaining $>16,000$ sequential daily timesteps. \\
-\addlinespace
-\textbf{SciSpark}~\cite{palamuttam2015scispark} & \texttt{sciRDD} multi-dim arrays & NetCDF on HDFS (spatial 2D slices) & Not supported (stateless transformations) & High (requires repartitioning across time) & Partitions by timestamp; cannot execute time-continuous cell scans without global shuffle. \\
-\addlinespace
-\textbf{ClimateSpark}~\cite{hu2018climatespark} & Spatiotemporal indexed RDDs & Chunked NetCDF on HDFS & Associative reductions only (means/variances) & Moderate (optimized for spatiotemporal box queries) & Designed for aggregation queries; lacks stateful iterator primitives for recursive moisture accumulation. \\
-\addlinespace
-\textbf{Apache Sedona}~\cite{yu2018spatial} & Spatial RDD / Geometry & Vector GeoJSON, Shapefiles, WKT & Stateless vector spatial joins & Low for vector joins; unadapted for raw 3D arrays & Excellent for polygon/point joins (FIRMS/CONAF), but not designed for 3D tensor time-series rechunking. \\
-\addlinespace
-\textbf{Google Earth Engine}~\cite{gorelick2017google} & Planetary-scale Image Collections & Cloud-optimized 2D tiles (spatial-major) & Severely constrained (\texttt{iterate} depth limits) & Hidden (server-side tile computation) & Cannot execute 44-year recursive loops due to memory quotas and iteration recursion stack limits. \\
-\addlinespace
-\textbf{Dask + Xarray}~\cite{rocklin2015dask, abernathey2021cloud} & N-dimensional blocked arrays & Zarr / NetCDF on Object Storage (S3) & Manual (via \texttt{map\_blocks} over pre-chunked time) & High without specialized two-phase Rechunker & Requires explicit external rechunking pipeline; lacks built-in query optimizer and streaming state management. \\
-\addlinespace
-\textbf{GEFF / CEMS Fire}~\cite{vitolo2020era5} & Fortran monolithic binary pipeline & Coarse GRIB/NetCDF ($0.25^\circ$) & Sequential in-memory execution per gridpoint & None (runs on single HPC batch nodes) & Monolithic, non-distributed pipeline; spatial resolution ($0.25^\circ \approx 28$~km) misses Chilean mountain valleys. \\
-\addlinespace
-\textbf{Our Proposed Architecture} & \textbf{Spatial-First Partitioned DataFrames} & \textbf{Columnar Apache Parquet (ZSTD)} & \textbf{Native stateful prefix scan (Arrow + Numba JIT)} & \textbf{Zero-shuffle during scan phase} (single one-time repartition) & \textbf{Fills the gap:} Combines multi-source spatial fusion, one-time corner-turn, zero-shuffle stateful scans, and streaming updates. \\
+\textbf{Zaharia et al. (2012)}~\cite{zaharia2012resilient}, \textit{USENIX NSDI} & Partitioned in-memory datasets (RDDs) & Lineage-based recovery; narrow vs.\ wide dependencies; hash/range partitioners. & Up to $20\times$ faster than Hadoop on iterative jobs, mainly due to in-memory caching across iterations. & Partitioners and narrow dependencies allow each worker to own complete cell histories. \\
+\addlinespace[1.5pt]
+\textbf{Armbrust et al. (2015)}~\cite{armbrust2015sparksql}, \textit{ACM SIGMOD} & Relational and semi-structured data (Spark SQL) & Catalyst optimizer; predicate pushdown and column pruning into data sources; runtime code generation. & Declarative queries optimized and compiled to JVM bytecode. & Only the forcing columns and regions needed are read from columnar files. \\
+\addlinespace[1.5pt]
+\textbf{Ousterhout et al. (2015)}~\cite{ousterhout2015making}, \textit{USENIX NSDI} & SQL benchmark and production Spark workloads & Blocked-time analysis of CPU, disk, and network. & CPU often the bottleneck; faster network improves median job time by $\le 2\%$, disk by $\le 19\%$. & Serialization and compression costs, not raw bandwidth, are the main concern in repeated shuffles. \\
+\addlinespace[1.5pt]
+\textbf{McSherry et al. (2015)}~\cite{mcsherry2015scalability}, \textit{USENIX HotOS} & Published results of data-parallel (mostly graph) systems & COST: cores needed to beat a competent single-threaded implementation. & Many systems need hundreds of cores, or never beat one thread. & A daily FWI run fits on one node; distribution must be justified against a strong single-node baseline. \\
+\addlinespace[1.5pt]
+\textbf{Palamuttam et al. (2015)}~\cite{palamuttam2015scispark}, \textit{IEEE Big Data} & Satellite and model NetCDF/HDF grids & sRDD and sciTensor abstractions; parallel storm detection and tracking. & Brings multidimensional scientific arrays and metadata into Spark. & Per-timestep spatial processing; does not address per-cell temporal scans. \\
+\addlinespace[1.5pt]
+\textbf{Li et al. (2017)}~\cite{li2017spatiotemporal}; \textbf{Hu et al. (2018)}~\cite{hu2018climatespark} & Native NetCDF/HDF climate data on HDFS & Spatiotemporal index linking logical arrays to physical chunks; \texttt{ClimateRDD}; data locality. & Fast spatiotemporal subsetting without format conversion. & Targets queries and aggregations; no primitive for stateful temporal recurrences. \\
+\addlinespace[1.5pt]
+\textbf{Gorelick et al. (2017)}~\cite{gorelick2017google}, \textit{Remote Sens. Environ.} & Petabyte-scale imagery and gridded data (GEE) & Tiled pyramids; lazy evaluation of expression graphs. & Efficient per-pixel map algebra and collection reductions. & Long recurrences would require \texttt{iterate()} chains (our inference: costly). \\
+\addlinespace[1.5pt]
+\textbf{Rocklin (2015)}~\cite{rocklin2015dask}; \textbf{Hoyer \& Hamman (2017)}~\cite{hoyer2017xarray} & Labeled N-D arrays (NetCDF, Zarr) & Blocked task graphs with memory-aware scheduling; labeled arrays on the netCDF data model. & Out-of-core and parallel array computations in Python. & Natural array-native baseline; temporal loops require time-contiguous chunks first. \\
+\addlinespace[1.5pt]
+\textbf{Yu et al. (2019)}~\cite{yu2018spatial}, \textit{GeoInformatica} & Large vector geometry datasets & Global spatial partitioning plus local R-Tree/Quad-Tree indexes (Sedona). & Distributed range, $k$NN, and spatial-join queries in Spark. & Suited to validating hazard cells against fire points and perimeters. \\
+\addlinespace[1.5pt]
+\textbf{Melnik et al. (2010)}~\cite{melnik2010dremel}; \textbf{Parquet spec.}~\cite{parquetspec} & Nested and tabular analytical records & Repetition/definition levels (Dremel); encodings, codecs, and min/max statistics (Parquet). & Columnar layout enables fast scans and row-group skipping. & Candidate format for cell time series sorted by cell and time. \\
+\addlinespace[1.5pt]
+\textbf{Abernathey et al. (2021)}~\cite{abernathey2021cloud}; \textbf{Rechunker}~\cite{rechunkerdocs} & Cloud-native (ARCO) climate arrays, Zarr & ARCO formats with data-proximate compute; memory-bounded disk-to-disk rechunking. & Pangeo prototype processes data at $>10$~GB/s; rechunking within a fixed memory budget. & Shows how to convert time-major archives to cell-major layout without OOM failures. \\
+\addlinespace[1.5pt]
+\textbf{Carbone et al. (2015, 2017)}~\cite{carbone2015lightweight, carbone2017state}; \textbf{Armbrust et al. (2018)}~\cite{armbrust2018structured} & Keyed streams with persistent state & Asynchronous barrier snapshots; keyed state stores; \texttt{mapGroupsWithState}. & Consistent, fault-tolerant state updates without halting execution. & Daily FWI increments from stored terminal states, without rescanning history. \\
+\addlinespace[1.5pt]
+\textbf{Blelloch (1990)}~\cite{blelloch1990prefix}; \textbf{Martin \& Cundy (2018)}~\cite{martin2018parallelizing}; \textbf{S\"arkk\"a \& Garc\'ia-Fern\'andez (2021)}~\cite{sarkka2021temporal} & Prefix computations and linear/Gaussian state sequences & Parallel scans over associative operators with compact representations. & $O(\log N_t)$ depth when compositions have closed form (e.g., affine maps). & DC admits a closed-form composition (Section~III-A); FFMC and DMC, to our knowledge, do not. \\
+\addlinespace[1.5pt]
+\textbf{Vitolo et al. (2020)}~\cite{vitolo2020era5}; \textbf{McElhinny et al. (2020)}~\cite{mcelhinny2020high} & Global ERA5-based FWI reanalyses & GEFF modelling system; default vs.\ overwintered DC start-up. & Start-up choice causes significant early-season DC and FWI differences. & Coarse grids miss Andean valleys; DC initialization is a design decision, not a detail. \\
 \bottomrule
 \end{tabularx}
 \end{table*}
 
-\section{Discussion of Related Work and Research Gap}
+Van Wagner~\cite{vanwagner1987development} formalized the FWI System as three independent moisture-code recurrences (FFMC, DMC, and DC) driven by noon observations of temperature, relative humidity, wind speed, and 24-h rainfall; the codes are combined only in the derived indices ISI, BUI, and FWI. Under standard conditions their timelags are about two-thirds of a day (FFMC), 12~days (DMC), and 52~days (DC). The FFMC depends on $T$, $H$, $W$, and $r$; the DMC on $T$, $H$, $r$, and a monthly day-length factor; and the DC on $T$, $r$, and a monthly day-length adjustment. These day-length factors were tabulated for Canadian latitudes, so applying them in Chile (17--56$^\circ$S) requires adaptation. Wotton~\cite{wotton2009interpreting} reviews how the system's outputs should be interpreted and used in research applications. The Canadian Forest Service's \textbf{FWI2025} update~\cite{cfs2025fwi} moves the system toward hourly calculations, notably of fine-fuel moisture, to represent diurnal drying and overnight recovery.
 
-Table~\ref{tab:taxonomy} provides a systematic taxonomic comparison across candidate distributed processing frameworks. 
+Vitolo et al.~\cite{vitolo2020era5} described a global fire-danger reanalysis based on the FWI System and ECMWF's ERA5, produced with the Global ECMWF Fire Forecasting (\textbf{GEFF}) system as part of the Copernicus Emergency Management Service and distributed through the Climate Data Store. It supersedes an earlier ERA-Interim-based dataset, with better precipitation and soil-moisture estimates, higher spatial resolution ($0.25^\circ$ for the deterministic product), and an ensemble version.
 
-An inspection of the literature reveals four clear, unaddressed research gaps at the intersection of Big Data Systems and Physical Environmental Modeling:
+McElhinny et al.~\cite{mcelhinny2020high} computed a global high-resolution FWI reanalysis from ERA5 HRES surface meteorology for 1979--2018 using two procedures for the DC start-up value: an \textit{overwintered} DC, which adjusts the autumn DC with a fraction of accumulated overwinter precipitation, and the default start-up value of 15. They found generally good agreement with Canadian station observations (mean Spearman correlation of 0.77) and significant early-season differences in DC and FWI between the two procedures, and recommend the overwintered version unless specific research requirements dictate otherwise.
+
+Quilcaille et al.~\cite{quilcaille2023fire} computed the FWI for all available CMIP6 simulations from 1850 to 2100, combining algorithm improvements from several code packages. Their sensitivity analysis compares daily mean and daily minimum relative humidity as inputs, recommending minimum humidity for absolute FWI values and mean humidity for large-ensemble applications, and they publish four annual indicators (maximum FWI, number of extreme fire-weather days, fire-season length, and seasonal average) on a $2.5^\circ$ grid. At regional scale, NEX-GDDP-CMIP6~\cite{thrasher2022nexgddp} provides daily bias-corrected and spatially disaggregated projections at $0.25^\circ$ for 1950--2100 from 35 models, the historical experiment, and four SSPs (SSP126--SSP585), including relative humidity and wind speed.
+
+For Chile, Garreaud et al.~\cite{garreaud2020central} attribute the length of the Mega Drought to a persistent circulation dipole modulated by ENSO, and Cordero et al.~\cite{cordero2024extreme} show that the concurrence of El Ni\~no with climate-driven droughts and heatwaves has increased fire-weather risk in central Chile (30--39$^\circ$S). Boisier~\cite{boisier2023cr2met} built CR2MET from statistical models calibrated against quality-controlled observations and fed with ERA5 variables, topographic parameters, and MODIS land-surface temperature. ERA5-Land~\cite{munoz2021era5land} re-runs ECMWF's land-surface model at higher resolution with downscaled ERA5 forcing and an elevation correction of the near-surface state, providing the hourly 2~m temperature, 2~m dewpoint, and 10~m wind components needed to derive $H$ and $W$.
+
+\section{Discussion: Connecting the Literature to Distributed FWI}
+
+Table~\ref{tab:literature_taxonomy} summarizes representative works. Read together, they suggest answers to Q1--Q4.
+
+\subsection{Fit of Existing Frameworks and Temporal Parallelism (Q1, Q3)}
+The climate frameworks in Section~II-B~\cite{li2017spatiotemporal, palamuttam2015scispark, hu2018climatespark, gorelick2017google} are built around per-timestep spatial operations and spatiotemporal queries or aggregations (subsets, means, anomalies), which decompose naturally across tiles or reduce through trees. The FWI instead requires a longitudinal scan per cell. If data are partitioned by timestep, the state $\mathcal{S}_{c,t-1}$ of every cell has to be passed between partitions at every step; partitioning by cell, so that each worker owns complete histories, avoids this.
+
+The theory in Section~II-D clarifies when the time axis itself can be parallelized. The relevant property is not commutativity: the order of inputs matters in every recurrence, and scans do not require commutative operators. What matters is whether compositions of daily transition functions have a compact closed form~\cite{blelloch1990prefix, martin2018parallelizing, sarkka2021temporal}. For the FFMC and DMC we are not aware of such a form: their updates branch on the current state (e.g., FFMC drying versus wetting relative to equilibrium moisture, or DMC rain-effect coefficients that depend piecewise on the previous DMC) and involve logarithmic and exponential transformations of it.
+
+For the DC, however, our reading of Van Wagner's equations~\cite{vanwagner1987development} indicates that a closed form exists. In the moisture-equivalent variable $Q = 800\,e^{-\DC/400}$, effective rainfall adds to $Q$ with an upper bound of 800 (equivalent to $\DC \ge 0$), and drying multiplies $Q$ by $a_t = e^{-V_t/800}$, where $V_t \ge 0$ is the daily potential evapotranspiration term. Each daily step is therefore a map
+\begin{equation}
+f_t(Q) = \min\left(c_t,\; a_t Q + b_t\right), \quad a_t > 0,
+\end{equation}
+with $c_t = 800\,a_t$ and $b_t = 3.937\,a_t\,r^{\mathrm{eff}}_t$ ($r^{\mathrm{eff}}_t$ is effective rainfall). This family is closed under composition:
+\begin{equation}
+f_2 \circ f_1 = \left(a_2 a_1,\; a_2 b_1 + b_2,\; \min(c_2,\, a_2 c_1 + b_2)\right),
+\end{equation}
+so the DC admits an exact $O(\log N_t)$-depth scan over triples $(a, b, c)$. We checked this numerically on a synthetic 22{,}646-day series: evaluating the composition as a balanced tree reproduced the sequential DC to within $10^{-13}$. This is our own observation and should be validated against reference FWI implementations.
+
+\subsection{Resolving the Corner-Turn by Decoupling Layout from Computation (Q2)}
+The illustration in Section~II-C shows why reading per-cell histories directly from time-major archives is impractical, and Rechunker~\cite{rechunkerdocs} shows how layouts can be converted within a fixed memory budget. Combined with Spark's narrow dependencies~\cite{zaharia2012resilient}, Ousterhout et al.'s finding that (de)serialization is a major CPU cost~\cite{ousterhout2015making}, and Parquet's columnar encodings and statistics~\cite{melnik2010dremel, parquetspec}, this suggests separating physical reorganization from model evaluation. The fused forcing would be reorganized once: repartitioned by cell identifier and sorted by time in compressed columnar storage. After that, each historical run, sensitivity experiment, or hourly evaluation becomes a partition-local scan with no shuffle, and row-group statistics allow regional or seasonal queries over the outputs to skip irrelevant data.
+
+\subsection{Intra-Partition Efficiency, COST, and Initialization (Q3)}
+Since the daily historical problem fits on one node (Section~I-B), the COST argument~\cite{mcsherry2015scalability} applies directly: a distributed job whose tasks run interpreted Python loops could easily be slower than a single compiled thread. The literature therefore suggests two requirements: partition-local code should pass contiguous columnar batches to compiled loops, keeping JVM--Python transfer costs low~\cite{armbrust2015sparksql, ousterhout2015making}, and any distributed prototype should be compared honestly against a vectorized single-node baseline and an array-native Dask/xarray configuration~\cite{rocklin2015dask, hoyer2017xarray}. Distribution becomes more plausible at hourly resolution and for ensembles~\cite{thrasher2022nexgddp}, where volumes are one to several orders of magnitude larger.
+
+Initialization deserves equal care. McElhinny et al.~\cite{mcelhinny2020high} show that the DC start-up choice changes early-season values significantly. The equations explain why: DMC and DC drying increments are additive and independent of the current value, so the difference between two trajectories started from different values is preserved exactly during rain-free periods and shrinks only with effective rainfall (for the DC, it disappears when rain saturates $Q$). In our synthetic test, a DC difference of 385 units was unchanged after 180 dry days. A fixed warm-up period is therefore not guaranteed to converge, especially in arid northern Chile. If long series must be split in time, the DC can use the exact scan above, while warm-up lengths for the DMC (and, to a lesser extent, the faster-converging FFMC) would need empirical validation, for example by placing block boundaries after the wet season. For operational monitoring, keyed state stores with consistent snapshots~\cite{carbone2015lightweight, carbone2017state, armbrust2018structured} make it possible to update the indices daily from stored terminal states $\mathcal{S}_{c,N_t}$ without rescanning history.
+
+\subsection{Multi-Grid Fusion, Temporal Alignment, and Validation (Q1, Q4)}
+Global FWI products at $0.25^\circ$~\cite{vitolo2020era5} and $2.5^\circ$~\cite{quilcaille2023fire} are too coarse for Chile's narrow valleys and steep relief, which motivates combining CR2MET's $0.05^\circ$ precipitation and temperature~\cite{boisier2023cr2met} with ERA5-Land humidity and wind~\cite{munoz2021era5land}, and using NEX-GDDP-CMIP6~\cite{thrasher2022nexgddp} for projections, where Quilcaille et al.'s humidity-proxy analysis~\cite{quilcaille2023fire} is directly relevant. Temporal conventions must also be harmonized: the FWI expects noon local-standard-time observations and 24-h rainfall ending at noon, whereas CR2MET provides daily aggregates and ERA5-Land is indexed in UTC (continental Chile is UTC$-4$, or UTC$-3$ under daylight saving time). CR2MET v2.5 also ends in 2021, so operational updates require other sources. For validation, distributed spatial joins~\cite{yu2018spatial} can relate high-FWI cells to observed fire locations and perimeters.
+
+\section{Preliminary Solution Direction and Candidate Stack}
+
+The definitive design and its evaluation belong to the next stages of the project. The evidence above points to the following candidate stack and three-part workflow:
+
 \begin{enumerate}
-    \item \textbf{The Reductive Bias of Big Climate Systems:} Frameworks such as ClimateSpark~\cite{hu2018climatespark}, SciHadoop~\cite{li2016spatiotemporal}, and standard Spark SQL pipelines are engineered under the assumption that climate analytics consist of \textit{associative and commutative aggregations} (e.g., temporal averages, regional bounding box sums, or climate anomaly indexing). These operations scale seamlessly via tree reductions ($O(\log T)$). In sharp contrast, fire risk modeling requires an inherently non-commutative, non-associative prefix recurrence (Eq.~\ref{eq:recurrence}) that forces a sequential temporal scan over decades.
-    \item \textbf{The Storage Layout / Computation Mismatch:} Existing global datasets (such as GEFF~\cite{vitolo2020era5} and CMIP6-FWI~\cite{quilcaille2023fire}) circumvent distributed systems by running coarse monolithic Fortran/C codes on high-memory HPC nodes. Conversely, cloud-native earth observation engines (like Google Earth Engine~\cite{gorelick2017google}) optimize for 2D spatial map tiles at individual timestamps. When scaled to high spatial resolution ($0.05^\circ$) over 44--75 years ($1.6 \times 10^4$ to $6.5 \times 10^5$ timesteps), neither paradigm scales: HPC nodes run out of memory, while GEE exhausts recursion execution stacks.
-    \item \textbf{The Multi-Source Fusion Void:} No existing system reconciles high-resolution topographic precipitation/temperature grids with hourly atmospheric reanalysis and global multi-model projection ensembles in a unified distributed execution graph.
-    \item \textbf{The Temporal Parallelism and Associative Scan Dilemma:} In a dedicated architectural study led by co-author B.~Z\'u\~niga, we investigated whether the temporal axis itself could be parallelized via parallel prefix scans~\cite{blelloch1990prefix}. In linear recurrent systems and state-space sequence models, associative scan primitives convert sequential chains into $O(\log T)$ depth parallel trees~\cite{martin2018parallelizing, sarkka2021temporal}. However, the FWI transition operator $\Phi$ (Eq.~\ref{eq:recurrence}) comprises non-linear piecewise branches (separate rain saturation logarithmic curves vs. exponential drying) that lack an exact closed-form associative composition. Nevertheless, because fuel moisture exhibits finite physical memory ($\tau \approx 16$~h for FFMC, $\sim$12~d for DMC, and $\sim$52~d for DC~\cite{vanwagner1987development, mcelhinny2020high}), Z\'u\~niga formulated the \textbf{Temporal Warm-Up Halo Hypothesis}: partitioning multi-decadal series into bounded temporal blocks with an overlapping warm-up buffer of 90--180 days. This bounds numerical deviation below $0.1\%$ relative to the exact sequential trajectory, unlocking potential 2D spatio-temporal parallelization for massive CMIP6 ensembles.
-\end{enumerate}
-
-Our work directly targets these gaps by formulating a \textbf{Two-Phase Architecture: One-Time Distributed Corner-Turn followed by Zero-Shuffle Vectorized Stateful Processing}.
-
-\section{Proposed Solution Architecture}
-
-\subsection{Data Ecosystem and Volume Specifications}
-The architecture integrates six verified heterogeneous data sources, summarized in Table~\ref{tab:datasources}. The aggregated historical and projection volume spans hundreds of gigabytes of compressed tensors, expanding to $>2$~TB uncompressed, validating the project as a genuine Big Data processing scenario.
-
-\begin{table}[t]
-\centering
-\caption{Integrated Data Ecosystem and Storage Sizing}
-\label{tab:datasources}
-\footnotesize
-\begin{tabularx}{\columnwidth}{l X c r}
-\toprule
-\textbf{Dataset} & \textbf{Variables} & \textbf{Grid / Freq.} & \textbf{Volume} \\
-\midrule
-CR2MET v2.5 & \texttt{pr, tmin, tmax} & $0.05^\circ$ / Day & 9.3 GB \\
-ERA5-Land & \texttt{t2m, d2m, u, v, tp} & $0.10^\circ$ / Hour & 165 GB \\
-NEX-GDDP & \texttt{tas, pr, hurs, sfcW} & $0.25^\circ$ / CMIP6 & 420 GB \\
-CEMS FWI & Historical \texttt{FWI, FFMC, DC} & $0.25^\circ$ / Day & 12 GB \\
-NASA FIRMS & Active fire (\texttt{frp}, pts) & 375 m / Daily & 450 MB \\
-CONAF Cat. & Ignition logs \& area & Point / Event & 85 MB \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\subsection{Four-Stage Distributed Workflow}
-The workflow is divided into four modular processing stages:
-
-\subsubsection{Stage 1: Multi-Source Distributed Ingestion and Fusion}
-Worker nodes read spatial partitions of CR2MET NetCDF files alongside ERA5-Land reanalysis from object storage. For each hourly timestamp in ERA5-Land, saturation vapor pressure ($e_s$) and actual vapor pressure ($e$) are computed from $T$ and $T_d$ using the Magnus-Tetens relationship:
-\begin{equation}
-e(T) = 6.112 \cdot \exp\left(\frac{17.67 \cdot T}{T + 243.5}\right) \quad [\text{hPa}]
-\end{equation}
-\begin{equation}
-RH = \min\left(100.0,\, 100.0 \cdot \frac{e(T_d)}{e(T)}\right) \quad [\%]
-\end{equation}
-Wind speed magnitude is derived as $W = 3.6 \sqrt{u_{10}^2 + v_{10}^2}\text{ km/h}$. 
-
-Furthermore, to reconcile the temporal sampling discrepancy between daily CR2MET extremes and the standard CFFDRS noon observation protocol, we adopt the diurnal adjustment scheme ($S_2$) formulated by co-author B.~Z\'u\~niga: ERA5-Land is sampled at 16:00 UTC ($\approx$ 12:00 Local Standard Time, UTC$-4$), and local temperature is bias-adjusted against CR2MET topography:
-\begin{equation}
-T_{\text{noon}} = T_{\text{ERA5, 16:00}} + \left( T_{\max, \text{CR2MET}} - T_{\max, \text{ERA5}} \right)
-\end{equation}
-This couples CR2MET's high-resolution orographic temperature gradient with ERA5-Land's psychrometric dewpoint, mitigating Andean cold biases. Using Apache Spark DataFrames, values are bilinearly interpolated onto CR2MET's $0.05^\circ$ grid and indexed via the \textbf{Uber H3 Hexagonal Spatial Index} (resolution 6, $\sim$3.2~km aperture).
-
-\subsubsection{Stage 2: Distributed Corner-Turn and Columnar Materialization}
-To permanently resolve the time-major read amplification bottleneck, Spark executes a controlled global partition:
-\begin{equation*}
-\begin{split}
-\texttt{df.repartitionByRange}(P,\, \texttt{"h3\_id"}) \\
-\texttt{.sortWithinPartitions("h3\_id", "time")}
-\end{split}
-\end{equation*}
-where $P$ is the cluster parallelism factor. The transposed data is materialized into \textbf{Apache Parquet files compressed with Zstandard (ZSTD)}, partitioned by \texttt{h3\_id}. Each Parquet file encapsulates the entire contiguous multi-decadal time-series for a local spatial cluster of cells. Embedded dictionary encoding and min/max block statistics eliminate redundant metadata reads.
-
-\subsubsection{Stage 3: Zero-Shuffle Vectorized Stateful Scan}
-Because each executor now possesses the complete temporal trajectory for its assigned spatial partition, FWI evaluation proceeds with \textbf{zero inter-node network communication}:
-\begin{equation*}
-\begin{split}
-\texttt{df.groupBy("h3\_id")} \\
-\texttt{.applyInPandas(compute\_fwi\_numba, schema)}
-\end{split}
-\end{equation*}
-Inside each executor, PyArrow streams raw memory chunks to a \textbf{Numba JIT-compiled C-kernel} that computes the recursive state transitions for both daily Van Wagner (1987) and hourly FWI2025 algorithms. The terminal state vector $\mathcal{S}_{c,T}$ is persisted to a lightweight checkpoint table, while the computed FWI time-series are stored in Snappy-compressed columnar Parquet tables.
-
-\subsubsection{Stage 4: Stateful Incremental Streaming and Spatial Validation}
-When near-real-time observations arrive via the DMC API or operational forecasts, \textbf{Spark Structured Streaming} ingests the incremental batch, loads $\mathcal{S}_{c,T}$ from checkpoint storage, and updates the hazard surface in sub-second latency using \texttt{mapGroupsWithState}. Concurrently, \textbf{Apache Sedona} performs a distributed spatial join between high-FWI cells ($FWI > 50$) and NASA FIRMS active fire pixels / CONAF historical ignition logs to evaluate predictive skill.
-
-\subsection{Simulation Methodology and Containerized Cluster Design}
-To achieve rigorous, reproducible evaluation within student computational constraints, simulations will execute on an isolated \textbf{Docker-based cluster environment}:
-\begin{itemize}
-    \item \textbf{Topology:} 1 Spark Master container and $N \in \{1, 2, 4, 8\}$ Spark Worker containers, each constrained via Docker \texttt{cgroups} to strict CPU and RAM limits (e.g., 1 vCPU, 2~GB RAM per worker).
-    \item \textbf{Storage Layer:} A local \textbf{MinIO} container providing S3-compliant distributed object storage, enabling realistic measurement of network socket I/O throughput.
-    \item \textbf{Baseline Cluster:} A mirrored containerized \textbf{Dask/Xarray + Zarr} cluster subjected to identical resource caps.
-\end{itemize}
-
-\subsection{Experimental Evaluation Plan and COST Benchmarking}
-To rigorously answer whether distributed scale-out is justified over optimized scale-up execution, our evaluation framework---designed by co-author B.~Z\'u\~niga---establishes a four-tier baseline hierarchy:
-\begin{itemize}
-    \item \textbf{$B_0$ (Naive Single-Cell Sequential):} A baseline Python script evaluating cells sequentially in pure interpreter mode (measuring the unoptimized worst case).
-    \item \textbf{$B_1$ (Vectorized Single-Node Ceiling):} An in-memory multi-threaded engine using \texttt{xarray} and \texttt{Numba JIT} compiled C-loops (looping solely over time with array-packed cells), serving as the high-performance single-node ceiling.
-    \item \textbf{$B_2$ (Dask/Zarr Baseline Cluster):} A containerized Dask cluster utilizing chunked Zarr arrays over MinIO object storage.
-    \item \textbf{$S$ (Proposed Architecture):} Our Spatial-First Apache Spark engine over Parquet (ZSTD) with Arrow-Numba stateful kernel.
-\end{itemize}
-
-The forthcoming experimental campaign will measure five core systems metrics:
-\begin{enumerate}
-    \item \textbf{Configuration that Outperforms a Single Thread (COST):} Following McSherry et al.~\cite{mcsherry2015scalability}, we report the empirical COST metric: the exact number of Spark cluster cores required before distributed execution outperforms the highly optimized single-node vectorized baseline $B_1$. This directly answers skepticism regarding framework overheads and identifies the volume threshold where Spark becomes necessary.
-    \item \textbf{Bottleneck Analysis and Blocked Time Breakdown:} Following Ousterhout et al.~\cite{ousterhout2015making}, we decompose worker execution time into CPU computation, JVM garbage collection, disk I/O, and network serialization to verify that spatial-first Parquet eliminates network communication during the stateful scan.
-    \item \textbf{Strong Scaling and Speedup:} Measuring total runtime $T(N)$ across $N \in \{1, 2, 4, 8\}$ workers for fixed decadal spans, evaluating empirical Speedup $S(N) = T(1)/T(N)$ against Amdahl's Law.
-    \item \textbf{Shuffle Traffic and Read Amplification:} Monitoring Spark metrics (\texttt{ShuffleWriteBytes}, \texttt{SpillToDiskBytes}) to verify that spatial-first Parquet eliminates shuffle compared to naive time partitioning.
-    \item \textbf{Domain Calibration and ROC-AUC:} Assessing Receiver Operating Characteristic curves of calculated FWI against CONAF ignition coordinates during the 2017 and 2023 disaster windows.
+    \item \textbf{Fusion and columnar storage:} CR2MET v2.5 and ERA5-Land archives in S3-compatible object storage (\textbf{MinIO}) are aligned on the CR2MET grid and reorganized once into \textbf{Apache Parquet} files compressed with \textbf{Zstandard}, partitioned by cell and sorted by time~\cite{parquetspec, rechunkerdocs}. The native CR2MET cell index is the natural partition key; a hierarchical index such as \textbf{H3} could be added for geospatial joins, noting that its hexagons (about 36~km$^2$ at resolution~6 and 5~km$^2$ at resolution~7) do not coincide with $0.05^\circ$ cells, so mapping between them implies resampling.
+    \item \textbf{Partition-local computation:} \textbf{Apache Spark} with Spark SQL~\cite{zaharia2012resilient, armbrust2015sparksql} groups the data by cell and passes Arrow-based columnar batches to \textbf{Numba}-compiled kernels that evaluate the daily Van Wagner and hourly FWI2025 recurrences~\cite{vanwagner1987development, cfs2025fwi}. Arrow reduces, but does not eliminate, JVM--Python serialization. Terminal states can be checkpointed for incremental updates with \textbf{Structured Streaming}~\cite{armbrust2018structured}, and \textbf{Apache Sedona}~\cite{yu2018spatial} supports spatial validation.
+    \item \textbf{COST-based evaluation:} Following~\cite{mcsherry2015scalability, ousterhout2015making}, the pipeline will be benchmarked in resource-limited \textbf{Docker} containers against a vectorized single-node \texttt{xarray}+Numba baseline and a \textbf{Dask}/Zarr cluster~\cite{rocklin2015dask, hoyer2017xarray}, to determine at which data scale (daily, hourly, or ensemble) distributed execution pays off.
 \end{enumerate}
 
 \section{Conclusion}
-This paper establishes the state-of-the-art and technical solution architecture for distributed fire weather danger estimation across Chile. By revealing the data shortfalls of CR2MET v2.5 and formalizing the non-commutative temporal recurrence of the Canadian FWI, we demonstrated that the core computational bottleneck lies in the distributed corner-turn shuffle and multi-source spatial fusion. Our proposed Apache Spark and Parquet architecture with spatial-first partitioning eliminates network shuffling during recursive evaluation, providing a scalable, scientifically rigorous baseline for national wildfire resilience.
+High-resolution, multi-decadal fire-danger estimation in Chile combines three characteristics: multi-resolution data fusion, a storage layout orthogonal to the access pattern, and nonlinear, state-dependent temporal recurrences. The reviewed literature explains why frameworks designed for per-timestep spatial operations and aggregations fit this workload poorly, and suggests decoupling a one-time, memory-bounded reorganization into cell-major columnar storage from compiled, partition-local scans. It also indicates that the daily historical problem fits on one node, so any distributed design must be justified with COST-style comparisons. Two observations from our reading of the FWI equations, an exact associative scan for the DC and the lack of guaranteed convergence of fixed warm-up periods, are preliminary and will be validated in the next phase together with the candidate architecture.
 
-\balance
+\IEEEtriggeratref{21}
 \bibliographystyle{IEEEtran}
 \begin{thebibliography}{00}
 \footnotesize
 \setlength{\itemsep}{1.2pt plus 0.5pt minus 0.5pt}
 
-\bibitem{cordero2024extreme}
-R.~R. Cordero, S.~C. Feron, A.~Damiani, J.~F. Carrasco, C.~Karas, C.~Wang, C.~T. Kraamwinkel, and A.~Beaulieu, ``Extreme fire weather in Chile driven by climate change and El Ni\~no--Southern Oscillation (ENSO),'' \textit{Scientific Reports}, vol.~14, no.~1, p.~1974, 2024. [DOI: 10.1038/s41598-024-52481-x]
+\bibitem{garreaud2020central}
+R.~D. Garreaud, J.~P. Boisier, R.~Rondanelli, A.~Montecinos, H.~H. Sep\'ulveda, and D.~Veloso-Aguila, ``The Central Chile Mega Drought (2010--2018): A climate dynamics perspective,'' \textit{International Journal of Climatology}, vol.~40, no.~1, pp.~421--439, 2020, doi: 10.1002/joc.6219.
 
 \bibitem{bowman2019human}
-D.~M. J.~S. Bowman, A.~Moreira-Mu\~noz, C.~A. Kolden, R.~O. Ch\'avez, A.~A. Mu\~noz, F.~Salinas, A.~Gonz\'alez-Reyes, R.~Rocco, F.~de~la~Barrera, P.~M.~Freitas, and M.~E. Gonz\'alez, ``Human--environmental drivers and impacts of the globally extreme 2017 Chilean fires,'' \textit{Ambio}, vol.~48, no.~4, pp.~350--362, 2019. [DOI: 10.1007/s13280-018-1084-1]
+D.~M. J.~S. Bowman, A.~Moreira-Mu\~noz, C.~A. Kolden, R.~O. Ch\'avez, A.~A. Mu\~noz, F.~Salinas, \'A.~Gonz\'alez-Reyes, R.~Rocco, F.~de~la~Barrera, G.~J. Williamson, N.~Borchers, L.~A. Cifuentes, J.~T. Abatzoglou, and F.~H. Johnston, ``Human--environmental drivers and impacts of the globally extreme 2017 Chilean fires,'' \textit{Ambio}, vol.~48, no.~4, pp.~350--362, 2019, doi: 10.1007/s13280-018-1084-1.
 
-\bibitem{garreaud2020central}
-R.~D. Garreaud, J.~P. Boisier, R.~Rondanelli, A.~Montecinos, and H.~H. Sep\'ulveda, ``The Central Chile Mega Drought (2010--2018): A climate dynamics perspective,'' \textit{International Journal of Climatology}, vol.~40, no.~1, pp.~421--439, 2020. [DOI: 10.1002/joc.6219]
+\bibitem{cordero2024extreme}
+R.~R. Cordero, S.~Feron, A.~Damiani, J.~Carrasco, C.~Karas, C.~Wang, C.~T. Kraamwinkel, and A.~Beaulieu, ``Extreme fire weather in Chile driven by climate change and El Ni\~no--Southern Oscillation (ENSO),'' \textit{Scientific Reports}, vol.~14, no.~1, Art.~no.~1974, 2024, doi: 10.1038/s41598-024-52481-x.
 
 \bibitem{vanwagner1987development}
-C.~E. Van~Wagner, ``Development and structure of the Canadian Forest Fire Weather Index System,'' Canadian Forestry Service, Petawawa National Forestry Institute, Chalk River, Ontario, Forestry Tech. Rep. 35, 1987.
+C.~E. Van~Wagner, ``Development and structure of the Canadian Forest Fire Weather Index System,'' Canadian Forestry Service, Petawawa National Forestry Institute, Chalk River, ON, Canada, Forestry Tech. Rep.~35, 1987.
 
 \bibitem{wotton2009interpreting}
-B.~M. Wotton, ``Interpreting and using outputs from the Canadian Forest Fire Danger Rating System in research applications,'' \textit{Environmental and Ecological Statistics}, vol.~16, no.~2, pp.~107--131, 2009. [DOI: 10.1007/s10651-007-0084-2]
-
-\bibitem{boisier2023cr2met}
-J.~P. Boisier, ``CR2MET: A high-resolution precipitation and temperature dataset for the period 1960--2021 in continental Chile (v2.5),'' Center for Climate and Resilience Research (CR2), Zenodo Data Set, 2023. [DOI: 10.5281/zenodo.7529682]
-
-\bibitem{munoz2021era5land}
-J.~Mu\~noz-Sabater, E.~Dutra, A.~Agust\'i-Panareda, C.~Albergel, G.~Arduini, G.~Balsamo, S.~Boussetta, M.~Choulga, S.~Harrigan, H.~Hersbach, \textit{et al.}, ``ERA5-Land: a state-of-the-art global reanalysis dataset for land applications,'' \textit{Earth System Science Data}, vol.~13, no.~9, pp.~4349--4383, 2021. [DOI: 10.5194/essd-13-4349-2021]
-
-\bibitem{quilcaille2023fire}
-Y.~Quilcaille, F.~Batibeniz, A.~F.~S. Ribeiro, M.~Hauser, and S.~I. Seneviratne, ``Fire weather index data under historical and shared socioeconomic pathway projections in the 6th phase of the Coupled Model Intercomparison Project from 1850 to 2100,'' \textit{Earth System Science Data}, vol.~15, no.~5, pp.~2153--2177, 2023. [DOI: 10.5194/essd-15-2153-2023]
-
-\bibitem{dean2008mapreduce}
-J.~Dean and S.~Ghemawat, ``MapReduce: simplified data processing on large clusters,'' \textit{Communications of the ACM}, vol.~51, no.~1, pp.~107--113, 2008. [DOI: 10.1145/1327452.1327492]
-
-\bibitem{zaharia2012resilient}
-M.~Zaharia, M.~Chowdhury, T.~Das, A.~Dave, J.~Ma, M.~McCauley, M.~J. Franklin, S.~Shenker, and I.~Stoica, ``Resilient distributed datasets: a fault-tolerant abstraction for in-memory cluster computing,'' in \textit{Proc. 9th USENIX Conference on Networked Systems Design and Implementation (NSDI '12)}, San Jose, CA, 2012, pp.~15--28.
-
-\bibitem{armbrust2015sparksql}
-M.~Armbrust, R.~S. Xin, C.~Lian, Y.~Huai, D.~Liu, J.~K. Bradley, X.~Meng, T.~Kaftan, M.~J. Franklin, A.~Ghodsi, and M.~Zaharia, ``Spark SQL: Relational data processing in Spark,'' in \textit{Proc. 2015 ACM SIGMOD International Conference on Management of Data}, Melbourne, Australia, 2015, pp.~1383--1394. [DOI: 10.1145/2723372.2742797]
-
-\bibitem{armbrust2018structured}
-M.~Armbrust, T.~Das, J.~Torres, B.~Yavuz, S.~Zhu, R.~Ramesh, A.~Narayan, K.~Mukherjee, B.~Joseph, A.~Rong, \textit{et al.}, ``Structured Streaming: A declarative API for real-time applications in Apache Spark,'' in \textit{Proc. 2018 ACM SIGMOD International Conference on Management of Data}, Houston, TX, 2018, pp.~601--613. [DOI: 10.1145/3183713.3190664]
-
-\bibitem{carbone2017state}
-P.~Carbone, S.~Ewen, G.~F\'ora, S.~Haridi, S.~Richter, and V.~Tzoumas, ``State management in Apache Flink: Consistent stateful distributed stream processing,'' \textit{Proceedings of the VLDB Endowment}, vol.~10, no.~12, pp.~1718--1729, 2017. [DOI: 10.14778/3137765.3137777]
-
-\bibitem{melnik2010dremel}
-S.~Melnik, A.~Gubarev, J.~J. Long, G.~Romer, S.~Shivakumar, M.~Tolke, and T.~Vassilakis, ``Dremel: Interactive analysis of web-scale datasets,'' \textit{Proceedings of the VLDB Endowment}, vol.~3, no.~1--2, pp.~330--339, 2010. [DOI: 10.14778/1920841.1920886]
-
-\bibitem{palamuttam2015scispark}
-R.~Palamuttam, H.~Mogrovejo, C.~A. Mattmann, B.~Wilson, P.~Ramirez, J.~Hartley, B.~Bue, S.~McGovern, and A.~J. Whitehall, ``SciSpark: Applying in-memory distributed computing to weather event detection and tracking,'' in \textit{Proc. 2015 IEEE International Conference on Big Data (Big Data)}, Santa Clara, CA, 2015, pp.~2020--2026. [DOI: 10.1109/BigData.2015.7363983]
-
-\bibitem{hu2018climatespark}
-F.~Hu, C.~Yang, D.~W. Schnase, and G.~D. Duffy, ``ClimateSpark: An in-memory distributed computing framework for big climate data analytics,'' \textit{Computers \& Geosciences}, vol.~115, pp.~111--121, 2018. [DOI: 10.1016/j.cageo.2018.03.011]
-
-\bibitem{li2016spatiotemporal}
-Z.~Li, F.~Hu, J.~L. Schnase, and G.~D. Duffy, ``A spatiotemporal indexing approach for efficient processing of big array-based climate data with MapReduce,'' \textit{International Journal of Geographical Information Science}, vol.~31, no.~1, pp.~17--35, 2016. [DOI: 10.1080/13658816.2015.1131830]
-
-\bibitem{yu2018spatial}
-J.~Yu, Z.~Zhang, and M.~Sarwat, ``Spatial data management in Apache Spark: The GeoSpark perspective and beyond,'' \textit{GeoInformatica}, vol.~23, no.~1, pp.~37--78, 2018. [DOI: 10.1007/s10707-018-0330-9]
-
-\bibitem{gorelick2017google}
-N.~Gorelick, M.~Hancher, M.~Dixon, S.~Ilyushchenko, D.~Thau, and R.~Moore, ``Google Earth Engine: Planetary-scale geospatial analysis for everyone,'' \textit{Remote Sensing of Environment}, vol.~202, pp.~18--27, 2017. [DOI: 10.1016/j.rse.2017.06.031]
-
-\bibitem{rocklin2015dask}
-M.~Rocklin, ``Dask: Parallel computation with blocked algorithms and task scheduling,'' in \textit{Proc. 14th Python in Science Conference (SciPy 2015)}, Austin, TX, 2015, pp.~130--136. [DOI: 10.25080/Majora-7b98e3ed-013]
-
-\bibitem{hoyer2017xarray}
-S.~Hoyer and J.~Hamman, ``xarray: N-D labeled arrays and datasets in Python,'' \textit{Journal of Open Research Software}, vol.~5, no.~1, p.~10, 2017. [DOI: 10.5334/jors.148]
-
-\bibitem{abernathey2021cloud}
-R.~P. Abernathey, T.~Augspurger, A.~Banihirwe, C.~Blackmon-Luca, T.~J. Crone, K.~Duffy, C.~Hamman, J.~Hamman, M.~J. Lepore, M.~R. Signell, \textit{et al.}, ``Cloud-native repositories for big scientific data,'' \textit{Computing in Science \& Engineering}, vol.~23, no.~2, pp.~26--35, 2021. [DOI: 10.1109/MCSE.2021.3059437]
-
-\bibitem{cfs2025fwi}
-Canadian Forest Service Fire Danger Group, ``The 2025 Update to the FWI System (FWI2025): Structure, changes and interpretation,'' Natural Resources Canada, Great Lakes Forestry Centre, Sault Ste. Marie, ON, Information Report GLC-X-42, 2025.
+B.~M. Wotton, ``Interpreting and using outputs from the Canadian Forest Fire Danger Rating System in research applications,'' \textit{Environmental and Ecological Statistics}, vol.~16, no.~2, pp.~107--131, 2009, doi: 10.1007/s10651-007-0084-2.
 
 \bibitem{vitolo2020era5}
-C.~Vitolo, F.~Di~Giuseppe, B.~Krzeminski, and J.~San-Miguel-Ayanz, ``ERA5-based global meteorological wildfire danger maps,'' \textit{Scientific Data}, vol.~7, no.~1, p.~216, 2020. [DOI: 10.1038/s41597-020-0554-z]
+C.~Vitolo, F.~Di~Giuseppe, C.~Barnard, R.~Coughlan, J.~San-Miguel-Ayanz, G.~Libert\'a, and B.~Krzeminski, ``ERA5-based global meteorological wildfire danger maps,'' \textit{Scientific Data}, vol.~7, no.~1, Art.~no.~216, 2020, doi: 10.1038/s41597-020-0554-z.
 
-\bibitem{paperinstructions}
-A.~Pizarro, E.~Valenzuela, and B.~Z\'u\~niga, ``Rubric and evaluation protocol for scientific literature triage in big data systems,'' Technical Specification, UDP-EIT-BD-2026-01, 2026.
+\bibitem{quilcaille2023fire}
+Y.~Quilcaille, F.~Batibeniz, A.~F.~S. Ribeiro, R.~S. Padr\'on, and S.~I. Seneviratne, ``Fire weather index data under historical and shared socioeconomic pathway projections in the 6th phase of the Coupled Model Intercomparison Project from 1850 to 2100,'' \textit{Earth System Science Data}, vol.~15, no.~5, pp.~2153--2177, 2023, doi: 10.5194/essd-15-2153-2023.
 
-\bibitem{blelloch1990prefix}
-G.~E. Blelloch, ``Prefix sums and their applications,'' School of Computer Science, Carnegie Mellon University, Pittsburgh, PA, Tech. Rep. CMU-CS-90-190, 1990.
+\bibitem{boisier2023cr2met}
+J.~P. Boisier, ``CR2MET: A high-resolution precipitation and temperature dataset for the period 1960--2021 in continental Chile,'' Zenodo, dataset, version~2.5, 2023, doi: 10.5281/zenodo.7529682.
 
-\bibitem{martin2018parallelizing}
-E.~Martin and C.~Cundy, ``Parallelizing linear recurrent neural nets over sequence length,'' in \textit{Proc. 6th International Conference on Learning Representations (ICLR 2018)}, Vancouver, BC, 2018, pp.~1--10.
+\bibitem{munoz2021era5land}
+J.~Mu\~noz-Sabater, E.~Dutra, A.~Agust\'i-Panareda, C.~Albergel, G.~Arduini, G.~Balsamo, S.~Boussetta, M.~Choulga, S.~Harrigan, H.~Hersbach, B.~Martens, D.~G. Miralles, M.~Piles, N.~J. Rodr\'iguez-Fern\'andez, E.~Zsoter, C.~Buontempo, and J.-N. Th\'epaut, ``ERA5-Land: A state-of-the-art global reanalysis dataset for land applications,'' \textit{Earth System Science Data}, vol.~13, no.~9, pp.~4349--4383, 2021, doi: 10.5194/essd-13-4349-2021.
 
-\bibitem{sarkka2021temporal}
-S.~S\"arkk\"a and \'A.~F. Garc\'ia-Fern\'andez, ``Temporal parallelization of Bayesian smoothers,'' \textit{IEEE Transactions on Automatic Control}, vol.~66, no.~1, pp.~299--306, 2021. [DOI: 10.1109/TAC.2020.2976316]
+\bibitem{eyring2016cmip6}
+V.~Eyring, S.~Bony, G.~A. Meehl, C.~A. Senior, B.~Stevens, R.~J. Stouffer, and K.~E. Taylor, ``Overview of the Coupled Model Intercomparison Project Phase 6 (CMIP6) experimental design and organization,'' \textit{Geoscientific Model Development}, vol.~9, no.~5, pp.~1937--1958, 2016, doi: 10.5194/gmd-9-1937-2016.
 
-\bibitem{mcelhinny2020high}
-M.~McElhinny, J.~F. Beckers, C.~Stambaugh, and M.~Flannigan, ``A high-resolution reanalysis of global fire weather from 1979 to 2018: Overwintering the Drought Code,'' \textit{Earth System Science Data}, vol.~12, no.~3, pp.~1823--1833, 2020. [DOI: 10.5194/essd-12-1823-2020]
+\bibitem{thrasher2022nexgddp}
+B.~Thrasher, W.~Wang, A.~Michaelis, F.~Melton, T.~Lee, and R.~Nemani, ``NASA Global Daily Downscaled Projections, CMIP6,'' \textit{Scientific Data}, vol.~9, no.~1, Art.~no.~262, 2022, doi: 10.1038/s41597-022-01393-4.
 
-\bibitem{mcsherry2015scalability}
-F.~McSherry, M.~Isard, and D.~G. Murray, ``Scalability! But at what COST?,'' in \textit{Proc. 15th USENIX Workshop on Hot Topics in Operating Systems (HotOS XV)}, Kartause Ittingen, Switzerland, 2015.
+\bibitem{dean2008mapreduce}
+J.~Dean and S.~Ghemawat, ``MapReduce: Simplified data processing on large clusters,'' \textit{Communications of the ACM}, vol.~51, no.~1, pp.~107--113, 2008, doi: 10.1145/1327452.1327492.
+
+\bibitem{zaharia2012resilient}
+M.~Zaharia, M.~Chowdhury, T.~Das, A.~Dave, J.~Ma, M.~McCauley, M.~J. Franklin, S.~Shenker, and I.~Stoica, ``Resilient distributed datasets: A fault-tolerant abstraction for in-memory cluster computing,'' in \textit{Proc. 9th USENIX Symp. Networked Systems Design and Implementation (NSDI)}, San Jose, CA, USA, 2012, pp.~15--28.
+
+\bibitem{armbrust2015sparksql}
+M.~Armbrust, R.~S. Xin, C.~Lian, Y.~Huai, D.~Liu, J.~K. Bradley, X.~Meng, T.~Kaftan, M.~J. Franklin, A.~Ghodsi, and M.~Zaharia, ``Spark SQL: Relational data processing in Spark,'' in \textit{Proc. ACM SIGMOD Int. Conf. Management of Data}, Melbourne, Australia, 2015, pp.~1383--1394, doi: 10.1145/2723372.2742797.
 
 \bibitem{ousterhout2015making}
-K.~Ousterhout, R.~Rasti, S.~Ratnasamy, S.~Shenker, and B.~Chun, ``Making sense of performance in data analytics frameworks,'' in \textit{Proc. 12th USENIX Symposium on Networked Systems Design and Implementation (NSDI '15)}, Oakland, CA, 2015, pp.~293--307.
+K.~Ousterhout, R.~Rasti, S.~Ratnasamy, S.~Shenker, and B.-G. Chun, ``Making sense of performance in data analytics frameworks,'' in \textit{Proc. 12th USENIX Symp. Networked Systems Design and Implementation (NSDI)}, Oakland, CA, USA, 2015, pp.~293--307.
+
+\bibitem{mcsherry2015scalability}
+F.~McSherry, M.~Isard, and D.~G. Murray, ``Scalability! But at what COST?'' in \textit{Proc. 15th USENIX Workshop on Hot Topics in Operating Systems (HotOS XV)}, Kartause Ittingen, Switzerland, 2015.
+
+\bibitem{li2017spatiotemporal}
+Z.~Li, F.~Hu, J.~L. Schnase, D.~Q. Duffy, T.~Lee, M.~K. Bowen, and C.~Yang, ``A spatiotemporal indexing approach for efficient processing of big array-based climate data with MapReduce,'' \textit{International Journal of Geographical Information Science}, vol.~31, no.~1, pp.~17--35, 2017, doi: 10.1080/13658816.2015.1131830.
+
+\bibitem{palamuttam2015scispark}
+R.~Palamuttam, R.~Marroqu\'in Mogrovejo, C.~Mattmann, B.~Wilson, K.~Whitehall, R.~Verma, L.~McGibbney, and P.~Ramirez, ``SciSpark: Applying in-memory distributed computing to weather event detection and tracking,'' in \textit{Proc. IEEE Int. Conf. Big Data}, Santa Clara, CA, USA, 2015, pp.~2020--2026, doi: 10.1109/BigData.2015.7363983.
+
+\bibitem{hu2018climatespark}
+F.~Hu, C.~Yang, J.~L. Schnase, D.~Q. Duffy, M.~Xu, M.~K. Bowen, T.~Lee, and W.~Song, ``ClimateSpark: An in-memory distributed computing framework for big climate data analytics,'' \textit{Computers \& Geosciences}, vol.~115, pp.~154--166, 2018, doi: 10.1016/j.cageo.2018.03.011.
+
+\bibitem{gorelick2017google}
+N.~Gorelick, M.~Hancher, M.~Dixon, S.~Ilyushchenko, D.~Thau, and R.~Moore, ``Google Earth Engine: Planetary-scale geospatial analysis for everyone,'' \textit{Remote Sensing of Environment}, vol.~202, pp.~18--27, 2017, doi: 10.1016/j.rse.2017.06.031.
+
+\bibitem{rocklin2015dask}
+M.~Rocklin, ``Dask: Parallel computation with blocked algorithms and task scheduling,'' in \textit{Proc. 14th Python in Science Conf. (SciPy)}, Austin, TX, USA, 2015, pp.~126--132, doi: 10.25080/Majora-7b98e3ed-013.
+
+\bibitem{hoyer2017xarray}
+S.~Hoyer and J.~Hamman, ``xarray: N-D labeled arrays and datasets in Python,'' \textit{Journal of Open Research Software}, vol.~5, no.~1, Art.~no.~10, 2017, doi: 10.5334/jors.148.
+
+\bibitem{yu2018spatial}
+J.~Yu, Z.~Zhang, and M.~Sarwat, ``Spatial data management in Apache Spark: The GeoSpark perspective and beyond,'' \textit{GeoInformatica}, vol.~23, no.~1, pp.~37--78, 2019, doi: 10.1007/s10707-018-0330-9.
+
+\bibitem{melnik2010dremel}
+S.~Melnik, A.~Gubarev, J.~J. Long, G.~Romer, S.~Shivakumar, M.~Tolton, and T.~Vassilakis, ``Dremel: Interactive analysis of web-scale datasets,'' \textit{Proceedings of the VLDB Endowment}, vol.~3, no.~1--2, pp.~330--339, 2010, doi: 10.14778/1920841.1920886.
+
+\bibitem{parquetspec}
+Apache Software Foundation, ``Apache Parquet file format specification.'' [Online]. Available: \url{https://parquet.apache.org/docs/file-format/} (accessed Nov.~2026).
+
+\bibitem{abernathey2021cloud}
+R.~P. Abernathey, T.~Augspurger, A.~Banihirwe, C.~C. Blackmon-Luca, T.~J. Crone, C.~L. Gentemann, J.~J. Hamman, N.~Henderson, C.~Lepore, T.~A. McCaie, N.~H. Robinson, and R.~P. Signell, ``Cloud-native repositories for big scientific data,'' \textit{Computing in Science \& Engineering}, vol.~23, no.~2, pp.~26--35, 2021, doi: 10.1109/MCSE.2021.3059437.
+
+\bibitem{rechunkerdocs}
+Pangeo Project, ``Rechunker documentation: Disk-to-disk rechunking of chunked arrays.'' [Online]. Available: \url{https://rechunker.readthedocs.io} (accessed Nov.~2026).
+
+\bibitem{carbone2017state}
+P.~Carbone, S.~Ewen, G.~F\'ora, S.~Haridi, S.~Richter, and K.~Tzoumas, ``State management in Apache Flink: Consistent stateful distributed stream processing,'' \textit{Proceedings of the VLDB Endowment}, vol.~10, no.~12, pp.~1718--1729, 2017, doi: 10.14778/3137765.3137777.
+
+\bibitem{carbone2015lightweight}
+P.~Carbone, G.~F\'ora, S.~Ewen, S.~Haridi, and K.~Tzoumas, ``Lightweight asynchronous snapshots for distributed dataflows,'' arXiv:1506.08603, 2015.
+
+\bibitem{armbrust2018structured}
+M.~Armbrust, T.~Das, J.~Torres, B.~Yavuz, S.~Zhu, R.~Xin, A.~Ghodsi, I.~Stoica, and M.~Zaharia, ``Structured Streaming: A declarative API for real-time applications in Apache Spark,'' in \textit{Proc. ACM SIGMOD Int. Conf. Management of Data}, Houston, TX, USA, 2018, pp.~601--613, doi: 10.1145/3183713.3190664.
+
+\bibitem{blelloch1990prefix}
+G.~E. Blelloch, ``Prefix sums and their applications,'' School of Computer Science, Carnegie Mellon University, Pittsburgh, PA, USA, Tech. Rep. CMU-CS-90-190, 1990.
+
+\bibitem{martin2018parallelizing}
+E.~Martin and C.~Cundy, ``Parallelizing linear recurrent neural nets over sequence length,'' in \textit{Proc. 6th Int. Conf. Learning Representations (ICLR)}, Vancouver, BC, Canada, 2018.
+
+\bibitem{sarkka2021temporal}
+S.~S\"arkk\"a and \'A.~F. Garc\'ia-Fern\'andez, ``Temporal parallelization of Bayesian smoothers,'' \textit{IEEE Transactions on Automatic Control}, vol.~66, no.~1, pp.~299--306, 2021, doi: 10.1109/TAC.2020.2976316.
+
+\bibitem{cfs2025fwi}
+Canadian Forest Service Fire Danger Group, ``The 2025 update to the FWI System (FWI2025): Structure, changes and interpretation,'' Natural Resources Canada, Great Lakes Forestry Centre, Sault Ste. Marie, ON, Canada, Information Report GLC-X-42, 2025.
+
+\bibitem{mcelhinny2020high}
+M.~McElhinny, J.~F. Beckers, C.~Hanes, M.~Flannigan, and P.~Jain, ``A high-resolution reanalysis of global fire weather from 1979 to 2018 -- overwintering the Drought Code,'' \textit{Earth System Science Data}, vol.~12, no.~3, pp.~1823--1833, 2020, doi: 10.5194/essd-12-1823-2020.
 
 \end{thebibliography}
 
