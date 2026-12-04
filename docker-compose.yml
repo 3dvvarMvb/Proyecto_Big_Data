@@ -1,0 +1,222 @@
+name: fwi-bigdata
+
+networks:
+  fwi-net:
+    driver: bridge
+
+volumes:
+  minio-data:
+
+services:
+  # =========================================================================
+  # CORE STORAGE LAYER: MinIO S3-Compliant Object Storage
+  # =========================================================================
+  minio:
+    image: elestio/minio:latest
+    container_name: fwi-minio
+    profiles: ["core", "spark", "dask"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: fwiadmin
+      MINIO_ROOT_PASSWORD: fwipassword123
+    ports:
+      - "19000:9000"
+      - "19001:9001"
+    volumes:
+      - minio-data:/data
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # =========================================================================
+  # SPARK CLUSTER PROFILE (Mutually exclusive with Dask profile)
+  # Host envelope: 6C/12T Ryzen 5 5500U, 14 GiB RAM
+  # Scale via: docker compose --profile spark up -d --scale spark-worker=N
+  # =========================================================================
+  spark-master:
+    build:
+      context: ./docker/spark
+    image: fwi-spark:3.5.10
+    container_name: fwi-spark-master
+    profiles: ["spark"]
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+      --host spark-master --port 7077 --webui-port 8080
+    environment:
+      SPARK_DAEMON_MEMORY: 384m
+      SPARK_NO_DAEMONIZE: "true"
+    ports:
+      - "17077:7077"
+      - "18080:8080" # Spark Web UI (host port 18080 -> container 8080)
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/json/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  spark-worker:
+    image: fwi-spark:3.5.10
+    profiles: ["spark"]
+    depends_on:
+      spark-master:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+      spark://spark-master:7077 --cores 1 --memory 768m
+    environment:
+      SPARK_DAEMON_MEMORY: 128m
+      SPARK_WORKER_CORES: "1"
+      SPARK_WORKER_MEMORY: 768m
+      SPARK_NO_DAEMONIZE: "true"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      NUMBA_NUM_THREADS: "1"
+      AWS_ACCESS_KEY_ID: fwiadmin
+      AWS_SECRET_ACCESS_KEY: fwipassword123
+      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+    volumes:
+      - ./src:/workspace/src:ro
+      - ./data:/workspace/data
+      - ./results:/workspace/results
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  spark-driver:
+    image: fwi-spark:3.5.10
+    container_name: fwi-spark-driver
+    profiles: ["spark"]
+    depends_on:
+      spark-master:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: sleep infinity
+    environment:
+      SPARK_MASTER_URL: spark://spark-master:7077
+      MINIO_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: fwiadmin
+      AWS_SECRET_ACCESS_KEY: fwipassword123
+      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+    ports:
+      - "14040:4040"
+    volumes:
+      - ./src:/workspace/src
+      - ./tests:/workspace/tests
+      - ./data:/workspace/data
+      - ./results:/workspace/results
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+
+  # =========================================================================
+  # DASK CLUSTER PROFILE (Mirrored symmetric cgroup limits for B2 baseline)
+  # Scale via: docker compose --profile dask up -d --scale dask-worker=N
+  # =========================================================================
+  dask-scheduler:
+    build:
+      context: ./docker/dask
+    image: fwi-dask:3.12
+    container_name: fwi-dask-scheduler
+    profiles: ["dask"]
+    command: dask scheduler --port 8786 --dashboard-address 8787
+    ports:
+      - "18786:8786"
+      - "18787:8787"
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8787/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  dask-worker:
+    image: fwi-dask:3.12
+    profiles: ["dask"]
+    depends_on:
+      dask-scheduler:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: >
+      dask worker tcp://dask-scheduler:8786
+      --nworkers 1 --nthreads 1 --memory-limit 900MB --local-directory /tmp/dask-spill
+    environment:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      NUMBA_NUM_THREADS: "1"
+      AWS_ACCESS_KEY_ID: fwiadmin
+      AWS_SECRET_ACCESS_KEY: fwipassword123
+      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+    volumes:
+      - ./src:/workspace/src:ro
+      - ./data:/workspace/data
+      - ./results:/workspace/results
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  dask-client:
+    image: fwi-dask:3.12
+    container_name: fwi-dask-client
+    profiles: ["dask"]
+    depends_on:
+      dask-scheduler:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: sleep infinity
+    environment:
+      DASK_SCHEDULER_ADDRESS: tcp://dask-scheduler:8786
+      MINIO_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: fwiadmin
+      AWS_SECRET_ACCESS_KEY: fwipassword123
+      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+    volumes:
+      - ./src:/workspace/src
+      - ./tests:/workspace/tests
+      - ./data:/workspace/data
+      - ./results:/workspace/results
+    networks:
+      - fwi-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M

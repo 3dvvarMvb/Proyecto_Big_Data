@@ -1,0 +1,35 @@
+{
+  "S1_2yr": {
+    "tier": "S1_2yr",
+    "repeat_factor": 1,
+    "n_cells": 39702,
+    "n_days": 731,
+    "cell_days": 29022162,
+    "uncompressed_f64_working_set_gb": 1.86,
+    "parquet_zstd_mb": 417.87,
+    "zarr_zstd_mb": 336.64,
+    "build_sec": 16.1
+  },
+  "S2_6yr": {
+    "tier": "S2_6yr",
+    "repeat_factor": 3,
+    "n_cells": 39702,
+    "n_days": 2193,
+    "cell_days": 87066486,
+    "uncompressed_f64_working_set_gb": 5.57,
+    "parquet_zstd_mb": 835.42,
+    "zarr_zstd_mb": 999.19,
+    "build_sec": 30.49
+  },
+  "S3_14yr": {
+    "tier": "S3_14yr",
+    "repeat_factor": 7,
+    "n_cells": 39702,
+    "n_days": 5117,
+    "cell_days": 203155134,
+    "uncompressed_f64_working_set_gb": 13.0,
+    "parquet_zstd_mb": 1457.06,
+    "zarr_zstd_mb": 2320.68,
+    "build_sec": 66.12
+  }
+}

@@ -20,7 +20,12 @@ cd "$PROJECT_ROOT/Estado_del_arte_y_Solucion"
 pdflatex state_of_the_art_solution_ieee.tex
 
 echo ""
-echo "=== 4. Limpiando archivos auxiliares ==="
+echo "=== 4. Compilando Paper Final Completo (Hito 6 - IEEE) ==="
+cd "$PROJECT_ROOT/Paper_Final"
+pdflatex paper_final.tex
+
+echo ""
+echo "=== 5. Limpiando archivos auxiliares ==="
 cd "$PROJECT_ROOT"
 find . -type f \( -name "*.aux" -o -name "*.log" -o -name "*.out" -o -name "*.nav" -o -name "*.snm" -o -name "*.toc" -o -name "*.vrb" \) -delete
 

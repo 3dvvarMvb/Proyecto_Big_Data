@@ -1,0 +1,129 @@
+{
+  "corner_turns": {
+    "2016_2017": {
+      "window": "2016_2017",
+      "num_spatial_buckets": 48,
+      "corner_turn_elapsed_sec": 94.303,
+      "parquet_zstd_bytes": 537668398,
+      "parquet_zstd_mb": 537.67,
+      "shuffle_write_bytes": 1400404828,
+      "shuffle_read_bytes": 1400404828,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 88225.5,
+        "jvm_gc_ms": 5337.0,
+        "serialization_ms": 7132.0,
+        "shuffle_network_ms": 37216.79,
+        "io_arrow_python_ms": 112159.71,
+        "total_task_time_ms": 242939
+      }
+    },
+    "2020_2021": {
+      "window": "2020_2021",
+      "num_spatial_buckets": 48,
+      "corner_turn_elapsed_sec": 34.229,
+      "parquet_zstd_bytes": 267737612,
+      "parquet_zstd_mb": 267.74,
+      "shuffle_write_bytes": 697765391,
+      "shuffle_read_bytes": 697765391,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 36180.34,
+        "jvm_gc_ms": 1498.0,
+        "serialization_ms": 1572.0,
+        "shuffle_network_ms": 54795.69,
+        "io_arrow_python_ms": 17352.97,
+        "total_task_time_ms": 109827
+      }
+    },
+    "2022_2023": {
+      "window": "2022_2023",
+      "num_spatial_buckets": 48,
+      "corner_turn_elapsed_sec": 26.657,
+      "parquet_zstd_bytes": 297549177,
+      "parquet_zstd_mb": 297.55,
+      "shuffle_write_bytes": 714594917,
+      "shuffle_read_bytes": 714594917,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 33494.16,
+        "jvm_gc_ms": 1560.0,
+        "serialization_ms": 1734.0,
+        "shuffle_network_ms": 17490.34,
+        "io_arrow_python_ms": 11844.5,
+        "total_task_time_ms": 64389
+      }
+    },
+    "cmip6_2023": {
+      "window": "cmip6_2023",
+      "num_spatial_buckets": 48,
+      "corner_turn_elapsed_sec": 36.746,
+      "parquet_zstd_bytes": 290017419,
+      "parquet_zstd_mb": 290.02,
+      "shuffle_write_bytes": 635423078,
+      "shuffle_read_bytes": 635423078,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 38167.53,
+        "jvm_gc_ms": 1724.0,
+        "serialization_ms": 1373.0,
+        "shuffle_network_ms": 8468.92,
+        "io_arrow_python_ms": 25549.55,
+        "total_task_time_ms": 73910
+      }
+    },
+    "cmip6_2050": {
+      "window": "cmip6_2050",
+      "num_spatial_buckets": 48,
+      "corner_turn_elapsed_sec": 20.619,
+      "parquet_zstd_bytes": 287251115,
+      "parquet_zstd_mb": 287.25,
+      "shuffle_write_bytes": 632465889,
+      "shuffle_read_bytes": 632465889,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 37067.88,
+        "jvm_gc_ms": 1921.0,
+        "serialization_ms": 1255.0,
+        "shuffle_network_ms": 6930.09,
+        "io_arrow_python_ms": 13628.03,
+        "total_task_time_ms": 59547
+      }
+    }
+  },
+  "storage_benchmark": {
+    "dataset": "2016_2017",
+    "rows": 29022162,
+    "n_cells": 39702,
+    "n_days": 731,
+    "formats": {
+      "parquet_zstd": {
+        "size_bytes": 537668398,
+        "size_mb": 537.67,
+        "full_read_sec": 2.044,
+        "pruned_predicate_read_sec": 1.38
+      },
+      "parquet_snappy": {
+        "size_bytes": 620905345,
+        "size_mb": 620.91,
+        "write_sec": 34.851,
+        "full_read_sec": 1.702
+      },
+      "csv_uncompressed": {
+        "size_bytes": 3415844891,
+        "size_mb": 3415.84,
+        "write_sec": 86.683,
+        "full_read_sec": 16.683
+      },
+      "netcdf4_time_major": {
+        "size_bytes": 294087171,
+        "size_mb": 294.09,
+        "write_sec": 15.202,
+        "full_read_sec": 2.154,
+        "cell_slice_200_sec": 0.424,
+        "read_amplification_factor_est": 41.2
+      },
+      "zarr_blosc_spatial": {
+        "size_bytes": 336640784,
+        "size_mb": 336.64,
+        "write_sec": 10.147,
+        "full_read_sec": 1.298
+      }
+    }
+  }
+}

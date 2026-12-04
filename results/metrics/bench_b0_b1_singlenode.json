@@ -1,0 +1,155 @@
+{
+  "b0": {
+    "baseline": "B0_naive_python",
+    "sample_cells": 300,
+    "sample_days": 731,
+    "measured_cell_days": 219300,
+    "measured_elapsed_sec": 0.804,
+    "throughput_cell_days_per_sec": 272819.9,
+    "checksum": 692.14,
+    "tier_projections": {
+      "S1_2yr": {
+        "cell_days": 29022162,
+        "projected_compute_sec": 106.38
+      },
+      "S2_6yr": {
+        "cell_days": 87066486,
+        "projected_compute_sec": 319.14
+      },
+      "S3_14yr": {
+        "cell_days": 203155134,
+        "projected_compute_sec": 744.65
+      }
+    }
+  },
+  "b1_1t": {
+    "S1_2yr": {
+      "baseline": "B1_numba_1T",
+      "tier": "S1_2yr",
+      "threads": 1,
+      "cell_days": 29022162,
+      "runs": 3,
+      "e2e_median_sec": 18.853,
+      "e2e_std_sec": 0.377,
+      "io_read_median_sec": 2.134,
+      "compute_median_sec": 6.581,
+      "io_write_median_sec": 9.677,
+      "e2e_throughput_m_cell_days_per_sec": 1.54,
+      "compute_throughput_m_cell_days_per_sec": 4.41,
+      "monolithic_inram_gb_required": 1.86,
+      "monolithic_oom_under_1gb_cap": true,
+      "raw_e2e_sec": [
+        18.853,
+        19.049,
+        18.17
+      ]
+    },
+    "S2_6yr": {
+      "baseline": "B1_numba_1T",
+      "tier": "S2_6yr",
+      "threads": 1,
+      "cell_days": 87066486,
+      "runs": 3,
+      "e2e_median_sec": 56.572,
+      "e2e_std_sec": 4.597,
+      "io_read_median_sec": 4.281,
+      "compute_median_sec": 19.475,
+      "io_write_median_sec": 32.5,
+      "e2e_throughput_m_cell_days_per_sec": 1.54,
+      "compute_throughput_m_cell_days_per_sec": 4.47,
+      "monolithic_inram_gb_required": 5.57,
+      "monolithic_oom_under_1gb_cap": true,
+      "raw_e2e_sec": [
+        56.748,
+        56.572,
+        46.91
+      ]
+    },
+    "S3_14yr": {
+      "baseline": "B1_numba_1T",
+      "tier": "S3_14yr",
+      "threads": 1,
+      "cell_days": 203155134,
+      "runs": 3,
+      "e2e_median_sec": 115.232,
+      "e2e_std_sec": 3.706,
+      "io_read_median_sec": 8.656,
+      "compute_median_sec": 45.359,
+      "io_write_median_sec": 61.036,
+      "e2e_throughput_m_cell_days_per_sec": 1.76,
+      "compute_throughput_m_cell_days_per_sec": 4.48,
+      "monolithic_inram_gb_required": 13.0,
+      "monolithic_oom_under_1gb_cap": true,
+      "raw_e2e_sec": [
+        108.1,
+        116.531,
+        115.232
+      ]
+    }
+  },
+  "b1_mt": {
+    "S1_2yr": {
+      "baseline": "B1_numba_6T",
+      "tier": "S1_2yr",
+      "threads": 6,
+      "cell_days": 29022162,
+      "runs": 3,
+      "e2e_median_sec": 13.676,
+      "e2e_std_sec": 0.278,
+      "io_read_median_sec": 1.908,
+      "compute_median_sec": 1.505,
+      "io_write_median_sec": 10.149,
+      "e2e_throughput_m_cell_days_per_sec": 2.12,
+      "compute_throughput_m_cell_days_per_sec": 19.28,
+      "monolithic_inram_gb_required": 1.86,
+      "monolithic_oom_under_1gb_cap": true,
+      "raw_e2e_sec": [
+        13.681,
+        13.089,
+        13.676
+      ]
+    },
+    "S2_6yr": {
+      "baseline": "B1_numba_6T",
+      "tier": "S2_6yr",
+      "threads": 6,
+      "cell_days": 87066486,
+      "runs": 3,
+      "e2e_median_sec": 37.063,
+      "e2e_std_sec": 1.631,
+      "io_read_median_sec": 4.301,
+      "compute_median_sec": 4.163,
+      "io_write_median_sec": 28.467,
+      "e2e_throughput_m_cell_days_per_sec": 2.35,
+      "compute_throughput_m_cell_days_per_sec": 20.91,
+      "monolithic_inram_gb_required": 5.57,
+      "monolithic_oom_under_1gb_cap": true,
+      "raw_e2e_sec": [
+        34.048,
+        37.827,
+        37.063
+      ]
+    },
+    "S3_14yr": {
+      "baseline": "B1_numba_6T",
+      "tier": "S3_14yr",
+      "threads": 6,
+      "cell_days": 203155134,
+      "runs": 3,
+      "e2e_median_sec": 78.569,
+      "e2e_std_sec": 1.01,
+      "io_read_median_sec": 8.714,
+      "compute_median_sec": 9.416,
+      "io_write_median_sec": 60.137,
+      "e2e_throughput_m_cell_days_per_sec": 2.59,
+      "compute_throughput_m_cell_days_per_sec": 21.58,
+      "monolithic_inram_gb_required": 13.0,
+      "monolithic_oom_under_1gb_cap": true,
+      "raw_e2e_sec": [
+        77.905,
+        78.569,
+        80.3
+      ]
+    }
+  }
+}

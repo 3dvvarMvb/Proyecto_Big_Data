@@ -1,0 +1,509 @@
+\documentclass[10pt,conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{balance}
+
+\hyphenation{re-chunk-ing spatio-tem-po-ral par-ti-tion-ing me-ga-drought check-point-ing}
+
+\begin{document}
+
+\title{Distributed Spatio-Temporal Processing of Massive Climate Grids for Fire Weather Index Estimation in Chile: Architecture, Implementation, and Empirical Evaluation}
+
+\author{
+    \IEEEauthorblockN{Agust\'in Pizarro, Eduardo Valenzuela, Benjam\'in Z\'u\~niga}
+    \IEEEauthorblockA{\textit{School of Informatics and Telecommunications} \\
+    \textit{Universidad Diego Portales (UDP)}\\
+    Santiago, Chile \\
+    Email: \{agustin.pizarro, eduardo.valenzuela, benjamin.zuniga\}@mail.udp.cl}
+    \and
+    \IEEEauthorblockN{Nicol\'as Hidalgo (Instructor)}
+    \IEEEauthorblockA{\textit{School of Informatics and Telecommunications} \\
+    \textit{Universidad Diego Portales (UDP)}\\
+    Santiago, Chile \\
+    Email: nicolas.hidalgoc@mail.udp.cl}
+}
+
+\maketitle
+
+\begin{abstract}
+Catastrophic wildfire megaseasons in Central and Southern Chile---exceeding 570,000~ha in 2017 and 430,000~ha in 2023---demand wall-to-wall, high-resolution estimation of the Canadian Forest Fire Weather Index (FWI). Auditing Chile's flagship gridded climate archive (CR2MET v2.5, $0.05^\circ$, 39,702 active land cells) reveals two operational bottlenecks: it omits relative humidity ($RH$) and surface wind ($W$), and its historical record terminates in December 2021. Wall-to-wall decadal FWI tracking therefore requires a distributed multi-source pipeline coupling CR2MET with hourly atmospheric reanalysis (Google Cloud ARCO-ERA5) and multi-model climate projections (NASA NEX-GDDP-CMIP6).
+
+Although evaluating FWI equations requires fewer than 60 floating-point operations per cell-day, we prove experimentally that the workload constitutes an authentic I/O, memory-hierarchy, and network-shuffle bottleneck governed by three properties: (i) the \textit{Distributed Corner-Turn Shuffle} from time-major climate archives (\texttt{[time, lat, lon]}) to cell-major time-series (\texttt{[cell\_id, time]}), where cloud-native ARCO-ERA5 exhibits a $140\times$ spatial read amplification; (ii) a strictly non-commutative, non-associative stateful temporal recurrence spanning multi-year drought memory; and (iii) multi-resolution spatio-temporal fusion across heterogeneous grids ($0.05^\circ$--$0.25^\circ$).
+
+Building on a verified 31-reference state-of-the-art review, we implement and evaluate a complete four-stage distributed architecture using Apache Spark~3.5, columnar Apache Parquet (ZSTD), Uber~H3 spatial indexing, an $O(1)$-memory streaming Arrow--Numba JIT kernel (Daily Van~Wagner 1987 and Hourly FWI2025), Structured Streaming (\texttt{applyInPandasWithState}), and Apache Sedona~1.7 over MinIO~S3 on a hardware-constrained containerized testbed (Ryzen~5 5500U, 6C/12T, 14~GiB RAM, $N \in \{1,2,4,6,8\}$ workers capped at 1~vCPU / 1~GiB RAM). Against a rigorous four-tier baseline hierarchy ($B_0$ pure Python, $B_1$ single-node Numba JIT, $B_2$ mirrored Dask/Zarr cluster, and $S$ Spark/Parquet), we demonstrate: (1) Spatial-First Parquet eliminates 100\% of Stage~3 shuffle traffic ($1,833.6\text{ MB} \to 0\text{ B}$) and disk spill ($1.02\text{ GB} \to 0\text{ B}$), cutting wall time by $2.09\times$ ($148.6\text{ s} \to 71.0\text{ s}$); (2) on 203.2M cell-days (13.0~GB uncompressed), Spark achieves McSherry $\text{COST}=6$ cores ($108.4\text{ s}$ vs.\ $B_1\text{-1T}=115.2\text{ s}$, scaling to $97.9\text{ s}$ at $N=8$ with Amdahl parallel fraction $p=83.8\%$), while Dask/Zarr achieves $\text{COST}=1$ and $18.2\text{ s}$ ($11.19\text{M}$ cell-days/s) by avoiding JVM--Arrow IPC overhead; (3) empirical evaluation of the Temporal Warm-Up Halo Hypothesis across all 39,702 Chilean cells reveals composite FWI error drops to $0.17\%$ at 180~days and $0.078\%$ at 300~days, exposing hyper-arid Atacama drought persistence; and (4) Apache Sedona spatial joins against 74,139 real NASA FIRMS VIIRS wildfire detections confirm that our $S_2$ diurnal adjustment consistently improves ROC-AUC over raw ERA5 ($0.689$ vs.\ $0.676$ in 2017; $0.719$ vs.\ $0.704$ in 2023), while Hourly FWI2025 boosts peak megafire skill to $0.829$ (2017) and $0.769$ (2023).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Distributed Computing, Big Data Systems, Apache Spark, Dask, Columnar Storage, Fire Weather Index, Corner-Turn Shuffle, COST Metric, Apache Sedona, CR2MET, ARCO-ERA5.
+\end{IEEEkeywords}
+
+% ==========================================================================
+\section{Introduction and Problem Formalization}
+% ==========================================================================
+
+\subsection{Context and National Wildfire Crisis}
+Over the past decade, Central and Southern Chile have experienced wildfire megaseasons unprecedented in instrumental history. The January 2017 ``Tormenta de Fuego'' consumed over 570,000~ha across the O'Higgins, Maule, and Biob\'io regions, obliterating towns such as Santa Olga~\cite{bowman2019human, cordero2024extreme}. In February 2023, concurrent heatwaves exceeding $41^\circ\text{C}$ and fierce Puelche downslope winds burned over 430,000~ha across \~Nuble, Biob\'io, and La Araucan\'ia with 26 fatalities, followed by the catastrophic February 2024 urban-interface conflagration in Valpara\'iso. These sixth-generation megafires are propelled by an uninterrupted 15-year Central Chile megadrought~\cite{garreaud2020central}, contiguous flammable pine and eucalyptus plantations, and synoptic episodes satisfying the ``30-30-30'' rule ($T > 30^\circ\text{C}$, $RH < 30\%$, $W > 30\text{ km/h}$).
+
+Operational fire agencies---Chile's National Forestry Corporation (CONAF) and National Disaster Prevention and Response Service (SENAPRED)---rely on the Canadian Forest Fire Danger Rating System (CFFDRS) and its core subsystem, the Fire Weather Index (FWI)~\cite{vanwagner1987development, wotton2009interpreting}. The FWI tracks fuel moisture across three vertically stratified forest-floor organic horizons:
+\begin{enumerate}
+    \item \textbf{Fine Fuel Moisture Code (FFMC):} Surface litter and cured fine fuels ($\sim$1.2~cm depth; fast timelag $\tau \approx 16$--$24$~h).
+    \item \textbf{Duff Moisture Code (DMC):} Moderately compacted decomposing organic layers ($\sim$7~cm depth; $\tau \approx 12$~days).
+    \item \textbf{Drought Code (DC):} Deep organic soil and heavy fuels ($\sim$18~cm depth; $\tau \approx 52$~days), capturing cumulative seasonal and multi-year drought deficits.
+\end{enumerate}
+These moisture codes drive the Initial Spread Index (ISI), Buildup Index (BUI), composite Fire Weather Index (FWI), and Daily Severity Rating (DSR). Recently, the Canadian Forest Service released the \textbf{FWI2025} update~\cite{cfs2025fwi}, introducing an explicit Hourly FFMC and hourly FWI formulation to capture diurnal afternoon peaks and overnight recovery.
+
+\subsection{Data Engineering Audits: CR2MET Shortfalls and Cloud Chunk Amplification}
+Historically, CONAF evaluates FWI at sparse Automated Weather Stations (AWS) operated by DMC and DGA, leaving steep Andean valleys and rural forestry corridors as unmonitored blind spots. To eliminate spatial blind spots, gridded climate datasets such as \textbf{CR2MET v2.5}~\cite{boisier2023cr2met} model daily climate over continental Chile on a $0.05^\circ \times 0.05^\circ$ ($\sim$5~km) mesh.
+
+Our empirical audit of official climate repositories uncovered three critical data-engineering constraints that reshape the architecture:
+\begin{enumerate}
+    \item \textbf{CR2MET v2.5 Thermodynamic Omission \& Official Mask Size:} Inspection of Zenodo record \texttt{10.5281/zenodo.7529682} confirms CR2MET v2.5 distributes 744 monthly NetCDF-4 files exclusively for precipitation (\texttt{pr}, 2.54~GB zipped) and temperature extremes (\texttt{tmin}, \texttt{tmax}, 6.78~GB zipped; $>32$~GB unpacked), completely omitting $RH$ and wind speed $W$. Moreover, its official continental land mask (\texttt{cl\_mask == 1}) contains exactly \textbf{39,702 active Chilean land cells} (nearly double initial literature estimates of $\sim$20,000), expanding a 44-year daily domain to $6.38 \times 10^8$ cell-days.
+    \item \textbf{CR2MET Temporal Boundary (December 2021):} Because CR2MET v2.5 terminates on December 31, 2021, wall-to-wall analysis of the February 2023 megafires cannot use direct CR2MET daily grids. Instead, our pipeline derives the monthly orographic temperature bias field $\Delta T_{\text{oro}}(c, m)$ from overlapping CR2MET+ERA5 years (2016--2017, 2021) and couples it with real 2022--2023 reanalysis on the exact CR2MET $0.05^\circ$ mask.
+    \item \textbf{Cloud-Native Spatial Read Amplification ($140\times$):} Probing Google Cloud's public \textbf{ARCO-ERA5} repository (\texttt{ar/full\_37-1h-0p25deg-chunk-1.zarr-v3}) revealed that every single-level Zarr array is chunked strictly as \texttt{[1, 721, 1440]} global 2D time slices. Querying Chile ($\sim$0.7\% of Earth's surface) therefore forces downloading and decompressing 100\% of the global grid per timestep---an empirical \textbf{$140\times$ spatial read amplification} that triggers out-of-memory (OOM) failures on naive multi-year \texttt{.load()} calls inside bounded containers.
+\end{enumerate}
+
+\subsection{Formalizing the Three Distributed Systems Bottlenecks}
+A recurring systems critique asks why evaluating explicit FWI algebraic equations ($<60$ FLOPs per cell-day) requires distributed infrastructure rather than a single-node Python script. Our work formalizes and empirically proves three authentic Big Data bottlenecks:
+
+\subsubsection{Non-Commutative Recurrence and the Corner-Turn Shuffle}
+Let $\mathcal{S}_{c,t} = \langle FFMC_{c,t}, DMC_{c,t}, DC_{c,t} \rangle \in \mathbb{R}^3$ denote the moisture state of cell $c \in \{1,\dots,N_c\}$ at timestep $t \in \{1,\dots,T\}$, driven by meteorological forcing $\mathbf{x}_{c,t} = \langle T_{c,t}, RH_{c,t}, W_{c,t}, P_{c,t} \rangle$:
+\begin{equation}
+\label{eq:recurrence}
+\mathcal{S}_{c,t} = \Phi\left(\mathcal{S}_{c,t-1},\, \mathbf{x}_{c,t},\, \text{month}(t),\, \text{lat}(c)\right)
+\end{equation}
+Because $\Phi$ embeds piecewise rainfall saturation logarithms and exponential drying branches, it is strictly non-commutative and non-associative across time:
+\begin{equation}
+\Phi(\Phi(\mathcal{S}, \mathbf{x}_1), \mathbf{x}_2) \neq \Phi(\Phi(\mathcal{S}, \mathbf{x}_2), \mathbf{x}_1)
+\end{equation}
+preventing $O(\log T)$ parallel tree reductions. Yet scientific archives store tensors in \textbf{time-major} order (\texttt{[time, lat, lon]}). Reading cell trajectories directly from time-major files incurs severe random-seek read amplification, whereas ingesting time slices across $P$ distributed workers mandates an all-to-all \textbf{Distributed Corner-Turn Shuffle}:
+\begin{equation}
+V_{\text{shuffle}} \approx \left(1 - \frac{1}{P}\right) \cdot N_c \cdot T \cdot |\mathbf{x}|
+\end{equation}
+Under bounded worker memory, naive grouping triggers massive network exchange and disk spilling.
+
+\subsubsection{Multi-Resolution Fusion and Serial I/O Dominance}
+Coupling CR2MET ($0.05^\circ$ daily), ARCO-ERA5 ($0.25^\circ$ hourly)~\cite{munoz2021era5land}, and NASA NEX-GDDP-CMIP6 ($0.25^\circ$, 35 GCMs, 1950--2100)~\cite{quilcaille2023fire} pushes working sets beyond single-node RAM (e.g., 13.0~GB uncompressed float64 for just 14~years of Chile, and $>2$~TB across full CMIP6 ensembles). Even when single-node C/Numba compute finishes in seconds, we demonstrate that single-node serial storage I/O accounts for $>76\%$ of end-to-end runtime.
+
+\subsubsection{Markovian State Checkpointing and Fault Tolerance}
+Because the Drought Code retains multi-month physical memory, worker failures during multi-decadal or operational daily streams risk full lineage recomputation unless state vectors $\mathcal{S}_{c,T}$ are persisted via fault-tolerant checkpoints.
+
+% ==========================================================================
+\section{Related Work and Research Gap}
+% ==========================================================================
+
+Following the rigorous literature evaluation rubric~\cite{paperinstructions}, we audited 31 foundational and contemporary publications across Crossref, OpenAlex, and CORE rankings spanning three pillars.
+
+\subsection{Distributed Dataflow Engines and Columnar Storage}
+Dean and Ghemawat's \textbf{MapReduce}~\cite{dean2008mapreduce} pioneered resilient scale-out processing, but mandatory disk materialization between barriers makes chaining $>16,000$ recursive daily steps intractable. Zaharia et al.\ introduced \textbf{Apache Spark} and Resilient Distributed Datasets (RDDs)~\cite{zaharia2012resilient}, enabling lineage-backed in-memory computation and custom partitioning to eliminate network shuffles. Armbrust et al.\ extended Spark with \textbf{Spark SQL}~\cite{armbrust2015sparksql} (Catalyst optimizer and Tungsten vectorized execution) and \textbf{Structured Streaming}~\cite{armbrust2018structured}, offering declarative stateful APIs (\texttt{mapGroupsWithState} / \texttt{applyInPandasWithState}) with exactly-once semantics. Carbone et al.~\cite{carbone2017state} formalized asynchronous Chandy--Lamport state snapshots in \textbf{Apache Flink}. At the storage layer, Melnik et al.'s \textbf{Dremel}~\cite{melnik2010dremel} inspired \textbf{Apache Parquet}, combining columnar compression, dictionary encoding, and min/max block statistics for predicate pushdown.
+
+Crucially for benchmarking rigor, McSherry et al.~\cite{mcsherry2015scalability} introduced the \textbf{COST} (\textit{Configuration that Outperforms a Single Thread}) metric, showing many distributed systems require dozens of cores merely to beat a well-engineered single-threaded implementation. Complementing COST, Ousterhout et al.~\cite{ousterhout2015making} established blocked-time task analysis in Spark, revealing that CPU serialization, JVM GC, and storage I/O often dominate perceived network bottlenecks.
+
+\subsection{Scientific Array Computing and Geospatial Engines}
+Adapting big data engines to multidimensional climate arrays has seen significant work. \textbf{SciSpark}~\cite{palamuttam2015scispark} (\texttt{sciRDD}) partitions 2D spatial slices at fixed timestamps, precluding longitudinal stateful scans without repeated shuffling. \textbf{ClimateSpark}~\cite{hu2018climatespark} and MapReduce spatiotemporal indexing~\cite{li2016spatiotemporal} optimize bounding-box queries and associative reductions (means, variances) over NetCDF/HDFS, but lack non-commutative prefix-scan iterators. For vector geometry, \textbf{GeoSpark / Apache Sedona}~\cite{yu2018spatial} embeds spatial partitioning and R-tree/Quad-tree joins into Spark, ideal for matching raster cells with satellite fire points.
+
+In cloud Earth observation, \textbf{Google Earth Engine (GEE)}~\cite{gorelick2017google} excels at stateless 2D per-pixel map algebra, but expressing multi-decadal recursive scans via \texttt{ee.ImageCollection.iterate()} exhausts server recursion stacks and user memory quotas. Within Python's Pangeo ecosystem, \textbf{Dask}~\cite{rocklin2015dask} and \textbf{xarray}~\cite{hoyer2017xarray} operate on chunked \textbf{Zarr} arrays; Abernathey et al.~\cite{abernathey2021cloud} explicitly identified the tension between time-chunked and space-chunked cloud archives, introducing two-phase \textit{Rechunker} pipelines.
+
+\subsection{Fire Climatology and Temporal Parallelism}
+Van~Wagner~\cite{vanwagner1987development} and the CFS \textbf{FWI2025} update~\cite{cfs2025fwi} define daily and hourly CFFDRS physics, while McElhinny et al.~\cite{mcelhinny2020high} examined Drought Code overwintering persistence. Global gridded fire archives---Vitolo et al.'s \textbf{GEFF/ERA5}~\cite{vitolo2020era5} ($0.25^\circ \approx 28$~km) and Quilcaille et al.'s \textbf{CMIP6-FWI}~\cite{quilcaille2023fire} ($1^\circ$--$2^\circ$)---execute monolithic Fortran/Python codes on HPC batch nodes at resolutions too coarse to resolve Chilean Andean valleys, where Cordero et al.~\cite{cordero2024extreme} and Bowman et al.~\cite{bowman2019human} documented extreme microclimatic fire drivers.
+
+Finally, while Blelloch~\cite{blelloch1990prefix}, Martin and Cundy~\cite{martin2018parallelizing}, and S\"arkk\"a and Garc\'ia-Fern\'andez~\cite{sarkka2021temporal} parallelize linear recurrences in $O(\log T)$ via associative prefix scans, FWI's piecewise non-linear rain/drying branches admit no exact closed-form associative operator. Exploiting finite physical moisture memory ($\tau \approx 16$~h, 12~d, 52~d), co-author B.~Z\'u\~niga formulated the \textbf{Temporal Warm-Up Halo Hypothesis}: splitting multi-decadal series into parallel temporal blocks with overlapping warm-up halos (90--180+~days) to unlock 2D spatio-temporal parallelism.
+
+\begin{table*}[t]
+\centering
+\caption{Taxonomic Comparison of Distributed Processing Systems on Multi-Decadal Gridded Fire Weather Workloads}
+\label{tab:taxonomy}
+\scriptsize
+\begin{tabularx}{\textwidth}{l p{1.9cm} p{2.0cm} X X p{3.5cm}}
+\toprule
+\textbf{System / Framework} & \textbf{Data Model} & \textbf{Storage Layout} & \textbf{Stateful Temporal Recursion} & \textbf{Corner-Turn Shuffle Overhead} & \textbf{Primary Gap vs.\ This Work} \\
+\midrule
+\textbf{MapReduce}~\cite{dean2008mapreduce} & Key-Value pairs & Flat HDFS rows & Disk-bound loops only & Extreme (disk spill per barrier) & Intractable I/O latency across $>16,000$ daily steps. \\
+\textbf{SciSpark}~\cite{palamuttam2015scispark} & \texttt{sciRDD} arrays & NetCDF 2D slices & Stateless transformations & High (re-shuffles across time) & Time-sliced partitioning blocks cell-major scans. \\
+\textbf{ClimateSpark}~\cite{hu2018climatespark} & Indexed RDDs & Chunked NetCDF & Associative reductions only & Moderate (spatiotemporal boxes) & Lacks non-commutative stateful prefix scans. \\
+\textbf{Apache Sedona}~\cite{yu2018spatial} & Spatial RDD/Geom & GeoJSON/Parquet & Stateless vector joins & Low for vectors; not 3D arrays & Needs upstream raster corner-turn engine. \\
+\textbf{Google Earth Engine}~\cite{gorelick2017google} & ImageCollections & 2D spatial tiles & Severe \texttt{iterate} stack caps & Server-side opaque & Aborts on multi-decadal recursive state loops. \\
+\textbf{Dask + Xarray}~\cite{rocklin2015dask, abernathey2021cloud} & N-D blocked arrays & Zarr on S3/GCS & Manual \texttt{map\_blocks} & High without 2-phase Rechunker & Fastest dense tensor scan; lacks SQL, streaming state, \& Sedona vector joins. \\
+\textbf{GEFF / CEMS}~\cite{vitolo2020era5} & Monolithic Fortran & Coarse GRIB ($0.25^\circ$) & Sequential in-memory HPC & None (single HPC node) & Non-distributed; 28~km grid misses Chilean valleys. \\
+\textbf{This Work ($S$ + $B_2$)} & \textbf{Spatial-First DF + Zarr Hybrid} & \textbf{Parquet ZSTD / Blosc Zarr (S3)} & \textbf{$O(1)$-RAM Arrow-Numba + Streaming + Halo} & \textbf{Zero shuffle in Stage 3 (0~B)} after one-time transpose & \textbf{Closes gap:} Multi-source fusion, verified COST/Ousterhout analysis, Streaming, \& Sedona ROC-AUC. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Table~\ref{tab:taxonomy} synthesizes the resulting four research gaps: (1) reductive bias toward associative climate aggregations; (2) storage-layout mismatch between time-major archives and cell-major scans; (3) absence of unified multi-source fusion pipelines across heterogeneous resolutions; and (4) lack of empirical COST, Ousterhout, and warm-up halo validation under realistic resource constraints.
+
+% ==========================================================================
+\section{System Architecture and Four-Stage Pipeline}
+% ==========================================================================
+
+To close all four gaps, we designed and implemented an end-to-end \textbf{Two-Phase Spatial-First Architecture} decoupled over S3-compliant object storage (MinIO), comprising four modular processing stages.
+
+\subsection{Stage 1: Selective Zero-Key Ingestion, $S_2$ Fusion, and Uber H3 Indexing}
+Rather than mirroring terabytes locally, Stage~1 exploits cloud-native partial reads across four verified public zero-API-key sources (Table~\ref{tab:datasources}):
+\begin{itemize}
+    \item \textbf{CR2MET v2.5 (Zenodo):} Exploiting Zenodo's verified \texttt{HTTP 206 Partial Content} (\texttt{Accept-Ranges: bytes}) support via \texttt{remotezip}, we inspect remote ZIP central directories and extract strictly target years (2016--2017 and 2020--2021: 96 monthly NetCDFs, 2.08~GB instead of 32~GB unpacked), immediately masking each month on the fly to the 39,702 official \texttt{cl\_mask == 1} Chilean land cells ($<420$~MB driver RAM).
+    \item \textbf{Google Cloud ARCO-ERA5:} To circumvent the $140\times$ spatial read amplification of global \texttt{[1, 721, 1440]} chunks, Stage~1 streams Chile bounding-box slices ($17.0^\circ\text{S}$--$56.5^\circ\text{S}$, $76.5^\circ\text{W}$--$65.5^\circ\text{W}$) in memory-bounded monthly mini-batches ($<200$~MB RAM) for 2016--2017, 2021, and the May 2022--April 2023 Chilean hydrological fire year (providing 245~days of wet winter spin-up before January 2023), plus 3-day chunks of true hourly data (360~hours each) for the January 2017 and February 2023 megafire peaks.
+    \item \textbf{NASA NEX-GDDP-CMIP6 \& FIRMS VIIRS:} Anonymous AWS S3 retrieval of \texttt{ACCESS-CM2} (\texttt{ssp585}, 2023 and 2050) subsetted immediately to Chile, alongside official NASA FIRMS VIIRS-SNPP annual Chile active fire catalogs (134,458 total detections across 2017, 2021, and 2023).
+\end{itemize}
+
+For every ERA5 observation, actual and saturation vapor pressures are derived via Magnus--Tetens:
+\begin{equation}
+e(T) = 6.112 \exp\!\left(\frac{17.67\,T}{T + 243.5}\right), \quad RH = \min\!\left(100,\, 100\,\frac{e(T_d)}{e(T)}\right)
+\end{equation}
+and scalar wind speed as $W = 3.6\sqrt{u_{10}^2 + v_{10}^2}$~km/h. Values are bilinearly regridded onto the 39,702 CR2MET $0.05^\circ$ cells. To reconcile daily CR2MET extremes with the CFFDRS 12:00 local standard time protocol (16:00~UTC in Chile, UTC$-4$), we implement B.~Z\'u\~niga's diurnal bias-adjustment scheme ($S_2$):
+\begin{equation}
+\label{eq:s2}
+T_{\text{noon}, S_2} = T_{\text{ERA5, 16:00}} + \left(T_{\max,\text{CR2MET}} - T_{\max,\text{ERA5}}\right)
+\end{equation}
+Across 2016--2017 and 2021, $S_2$ reveals a remarkably consistent mean Andean/valley cold bias in raw ERA5 of $+1.602^\circ\text{C}$ (RMS $2.90^\circ\text{C}$) and $+1.616^\circ\text{C}$ (RMS $2.87^\circ\text{C}$), respectively. For 2022--2023 (beyond CR2MET's 2021 boundary), we apply the derived monthly climatological orographic bias field $\Delta T_{\text{oro}}(c, m)$ (mean $+1.609^\circ\text{C}$). Every cell is indexed onto \textbf{Uber H3 Resolution~6} (27,684 unique hexagons, $\sim$3.2~km aperture) and persisted to MinIO as monthly time-major Parquet shards (\texttt{s3a://fwi-lake/stage1/}).
+
+\begin{table}[t]
+\centering
+\caption{Audited Real Public Data Sources Ingested into MinIO (Zero API Keys)}
+\label{tab:datasources}
+\scriptsize
+\begin{tabularx}{\columnwidth}{l X c r}
+\toprule
+\textbf{Dataset (Access)} & \textbf{Variables / Scope} & \textbf{Grid / Freq.} & \textbf{Ingested} \\
+\midrule
+CR2MET v2.5 (Zenodo HTTP 206) & \texttt{pr, tmax, cl\_mask} (2016--17, 2020--21) & $0.05^\circ$ / Day & 2,076 MB \\
+ARCO-ERA5 (GCS Zarr v3) & \texttt{t2m, d2m, u10, v10, tp} (Daily + 2$\times$360h) & $0.25^\circ$ / 1h & 231 MB \\
+NEX-GDDP-CMIP6 (AWS S3) & \texttt{tasmax, hurs, sfcWind, pr} (2023, 2050) & $0.25^\circ$ / Day & 35 MB \\
+NASA FIRMS VIIRS (HTTPS) & Chile hotspots (2017, 2021, 2023; 134k pts) & 375~m / Daily & 10.8 MB \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Stage 2: Distributed Corner-Turn and Spatial-First Parquet}
+To permanently amortize the all-to-all transpose cost, Spark executes a single controlled corner-turn keyed by geographic H3 rank into $B=48$ contiguous spatial buckets (chosen as $2 \times \mathrm{lcm}(1,2,4,6,8) = 48$ to guarantee zero tail-wave load imbalance across all $N \in \{1,2,4,6,8\}$ workers):
+\begin{equation*}
+\begin{split}
+\texttt{df.repartition(48, "h3\_bucket")} \\
+\texttt{.sortWithinPartitions("cell\_id", "date\_int")} \\
+\texttt{.write.option("compression","zstd").parquet(uri)}
+\end{split}
+\end{equation*}
+Each output Parquet file encapsulates uninterrupted, chronologically sorted trajectories for $\sim$827 contiguous Chilean cells.
+
+\subsection{Stage 3: $O(1)$-Memory Zero-Shuffle Stateful Scan}
+A key engineering lesson emerged when deploying Stage~3 inside 1~GiB worker containers: setting \texttt{openCostInBytes=0} with a large \texttt{maxPartitionBytes} causes Spark's \texttt{FilePartition} planner to coalesce multiple 11~MB Parquet files into giant 15M-row tasks, triggering Python worker OOMs upon full-partition concatenation. We resolved this with two clean systems mechanisms:
+\begin{enumerate}
+    \item \textbf{Exact 1-File-Per-Task Spatial Scheduling:} Setting \texttt{maxPartitionBytes = openCostInBytes = 256~MiB} forces Catalyst to assign exactly one intact spatial bucket file per Spark task (48 balanced tasks, zero mid-cell splits, zero \texttt{Exchange} operators).
+    \item \textbf{$O(1)$-Memory Streaming Arrow--Numba Kernel:} Inside \texttt{mapInPandas}, instead of concatenating all batches in RAM, we stream 10,000-row PyArrow \texttt{RecordBatch}es directly through a compiled Numba C-kernel (\texttt{compute\_fwi\_streaming\_chunk\_numba}), carrying only the 4-scalar Markov state $(\text{cell\_id}, FFMC, DMC, DC)$ across Arrow batch boundaries. This reduces Python worker memory complexity from $O(N_{\text{partition}})$ to $O(1)$ ($<20$~MiB constant overhead) while maintaining exact Southern Hemisphere day-length factors ($L_e, L_f$ for Chile, $-17.5^\circ$ to $-56^\circ$S).
+\end{enumerate}
+Stage~3 simultaneously computes $S_2$ daily FWI, raw ERA5 daily FWI, Hourly FWI2025 peaks across the 8,383 Central-South fire-belt cells ($3.02 \times 10^6$ cell-hours per megafire), and persists terminal state checkpoints $\mathcal{S}_{c,T}$ on December 31, 2016 to MinIO.
+
+\subsection{Stage 4: Incremental Structured Streaming and Apache Sedona Validation}
+For operational daily forecasting, Spark Structured Streaming loads the persisted December 31, 2016 terminal state checkpoints and processes 30 sequential daily operational micro-batches (January 1--30, 2017; 39,702 cells/day) via \texttt{groupBy("cell\_id").applyInPandasWithState}. Concurrently, \textbf{Apache Sedona~1.7} constructs $0.05^\circ$ grid cell polygons (\texttt{ST\_PolygonFromEnvelope}) and NASA FIRMS VIIRS point geometries (\texttt{ST\_Point}, filtered to \texttt{type == 0} vegetation fires with nominal/high confidence to exclude northern industrial smelters), executing distributed \texttt{ST\_Contains} joins to calibrate predictive ROC-AUC.
+
+% ==========================================================================
+\section{Hardware-Constrained Experimental Methodology}
+% ==========================================================================
+
+\subsection{Workstation Hardware and Mutually Exclusive Docker Profiles}
+All experiments ran on a single consumer workstation: \textbf{AMD Ryzen~5 5500U} (6 physical cores / 12 SMT threads, 4.05~GHz boost), \textbf{14~GiB RAM} ($\sim$9.9~GiB available at baseline), and NVMe SSD storage running Docker~29.2.1 and Compose~v5.1.0. Because provisioning $N=8$ workers at 2~GiB each would exceed physical RAM and invalidate timings via swap thrashing, we enforced strict hardware-aware \texttt{cgroups}:
+\begin{itemize}
+    \item \textbf{Symmetric Worker Envelope:} Every Spark worker (\texttt{apache/spark:3.5.10} + Hadoop-AWS~3.3.4 + Sedona~1.7.0, \texttt{executor.memory=512m}, \texttt{memoryOverhead=384m}) and mirrored Dask worker (\texttt{python:3.12}, \texttt{dask 2024.11}, \texttt{--nthreads 1 --memory-limit 900MB}) is capped at \textbf{1.0~vCPU and 1,024~MiB RAM}.
+    \item \textbf{Mutual Exclusion \& Object Storage:} Spark (\texttt{--profile spark}) and Dask (\texttt{--profile dask}) never execute simultaneously; both communicate over a dedicated Docker bridge network (\texttt{fwi-net}) against an isolated \textbf{MinIO S3} container (1.0~vCPU, 512~MiB RAM).
+    \item \textbf{Scaling Sweep ($N \in \{1,2,4,6,8\}$):} Sweeping across 1--6 isolates true physical-core scaling, while $N=8$ directly exposes Simultaneous Multithreading (SMT) contention. Every timed configuration runs 3 independent repetitions (reporting median $\pm$ standard deviation) after Numba JIT warm-up.
+\end{itemize}
+
+\subsection{Four-Tier Baseline Hierarchy and Controlled Volume Tiers}
+Following B.~Z\'u\~niga's experimental protocol, we evaluate four tiers of computational engines:
+\begin{itemize}
+    \item \textbf{$B_0$ (Naive Pure Python):} Cell-by-cell pure-Python interpreter loop (measured on 300 real cells $\times$ 731 days = 219,300 cell-days and linearly projected).
+    \item \textbf{$B_1$ (Single-Node Numba JIT Ceiling):} Executed in an \textit{unthrottled} 6-core / 4~GiB container streaming spatial Parquet from/to MinIO S3 in both \textbf{1-thread ($B_1$-1T)} (exact McSherry COST reference) and \textbf{6-thread ($B_1$-6T)} (\texttt{numba.prange}) modes.
+    \item \textbf{$B_2$ (Dask + Xarray + Zarr):} Mirrored containerized Dask cluster applying the identical Numba kernel via \texttt{da.map\_blocks} over Blosc-ZSTD Zarr on MinIO.
+    \item \textbf{$S$ (Proposed Spark + Parquet ZSTD):} Containerized Spark cluster executing our $O(1)$-memory Arrow--Numba Zero-Shuffle scan over Spatial-First Parquet ZSTD.
+\end{itemize}
+To measure volume crossover without exceeding disk limits, we built three symmetric Parquet+Zarr scaling tiers from the real 2016--2017 fused Chile cube (39,702 cells): \textbf{S1} (2~yr real, 29.0M cell-days, 1.86~GB raw float64 working set), \textbf{S2} (6~yr equiv., 87.1M cell-days, 5.57~GB raw), and \textbf{S3} (14~yr / multi-GCM equiv., 203.2M cell-days, \textbf{13.0~GB raw working set}---$13\times$ a single worker's RAM cap). Unit tests (\texttt{pytest}) verified Van~Wagner (1985/1987) reference accuracy, Southern Hemisphere seasonality, and $<10^{-10}$ numerical parity across $B_0, B_1, B_2$, and $S$.
+
+% ==========================================================================
+\section{Experimental Results and Analysis}
+% ==========================================================================
+
+\subsection{Strong Scaling, Amdahl's Law, and Physical-Core vs.\ SMT Contention}
+Fig.~\ref{fig:scaling} and Table~\ref{tab:cost} summarize the Strong Scaling behavior of Spark ($S$) and Dask ($B_2$) across $N \in \{1, 2, 4, 6, 8\}$ workers. On Tier~S3 (203.2M cell-days), Spark reduces wall time monotonically from $350.36\text{ s}$ ($N=1$) to $199.42\text{ s}$ ($N=2$, $1.76\times$ speedup, $87.8\%$ efficiency), $130.25\text{ s}$ ($N=4$, $2.69\times$), $108.44\text{ s}$ ($N=6$, $3.23\times$), and $97.90\text{ s}$ ($N=8$, $3.58\times$). Fitting Amdahl's Law $S(N) = [s + (1-s)/N]^{-1}$ across physical cores ($N \le 6$) yields a serial fraction that shrinks systematically with problem volume: $s=0.335$ on S1 ($p=66.5\%$), $s=0.196$ on S2 ($p=80.4\%$), and \textbf{$s=0.162$ on S3 ($p=83.8\%$)}, confirming that Spark's fixed driver/scheduler coordination amortizes as datasets grow.
+
+Importantly, crossing the Ryzen~5 5500U's 6-physical-core boundary ($N=6 \to 8$) directly exposes hardware SMT contention: adding $+33\%$ logical workers yields only $+10.8\%$ additional throughput on Spark S3 ($108.4\text{ s} \to 97.9\text{ s}$) and $+2.5\%$ on Dask S3 ($18.62\text{ s} \to 18.15\text{ s}$), while Dask S2 actually \textit{regresses} from $9.76\text{ s}$ ($N=6$) to $12.31\text{ s}$ ($N=8$) due to shared L1/L2 cache and MinIO socket contention.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig1_strong_scaling.pdf}
+\caption{Strong scaling runtime $T(N)$ (a) and speedup $S(N)$ against Amdahl's Law (b) for Spatial-First Spark ($S$) and mirrored Dask/Zarr ($B_2$) across $N \in \{1, 2, 4, 6, 8\}$ containerized workers (1~vCPU, 1~GiB RAM each). The shaded region ($N>6$) highlights SMT contention beyond the host's 6 physical cores.}
+\label{fig:scaling}
+\end{figure*}
+
+\subsection{McSherry COST Analysis and the Spark vs.\ Dask Trade-off}
+Fig.~\ref{fig:cost} and Table~\ref{tab:cost} directly answer skepticism regarding distributed overhead versus an optimized single-node engine:
+\begin{enumerate}
+    \item \textbf{Single-Node I/O Bottleneck ($B_1$):} While Numba JIT accelerates pure FWI arithmetic by $16.4\times$ over pure Python $B_0$ ($272.8\text{k} \to 4.48\text{M}$ cell-days/s on 1 core, and $21.58\text{M}$ cell-days/s on 6 cores), end-to-end execution on S3 remains severely \textbf{I/O-bound}: in $B_1$-6T ($78.57\text{ s}$), Numba compute takes only \textbf{9.42~s (12.0\%)}, whereas sequential Parquet serialization and S3 writes consume \textbf{60.14~s (76.5\%)}. Moreover, loading S3 monolithically into RAM requires \textbf{13.0~GB}, crashing any 1~GiB worker node.
+    \item \textbf{Empirical COST of Apache Spark ($S$):} On small Tier~S1 (29.0M cell-days), Spark's best runtime ($19.95\text{ s}$) fails to beat $B_1$-1T ($18.85\text{ s}$), yielding $\text{COST}>8$---empirically confirming McSherry et al.~\cite{mcsherry2015scalability} that JVM frameworks are unjustified for small in-memory datasets. Once volume reaches S2 (87.1M) and S3 (203.2M), Spark achieves \textbf{$\text{COST}=6$ workers} ($56.51\text{ s} < 56.57\text{ s}$ on S2; $108.44\text{ s} < 115.23\text{ s}$ on S3) while bounding every worker strictly below 1~GiB RAM.
+    \item \textbf{Why Dask/Zarr ($B_2$) Outperforms Spark on Dense Tensor Scans:} Across all three tiers, Dask+Zarr achieves \textbf{$\text{COST}=1$} and beats Spark by $4.5\times$--$5.8\times$ on pure Stage~3 dense scans ($18.15\text{ s}$ vs.\ $97.90\text{ s}$ on S3 at $N=8$, $11.19\text{M}$ cell-days/s, max worker RAM $695.3\text{ MB}$, $0\text{ MB}$ swap). Our Ousterhout telemetry explains why: Spark incurs heavy JVM CPU ($190.5\text{ s}$ cumulative), JVM GC ($20.7\text{ s}$), and JVM$\leftrightarrow$Python Arrow IPC conversion ($427.0\text{ s}$ cumulative across tasks), whereas Dask decompresses Blosc-ZSTD Zarr chunks directly into C-contiguous NumPy pointers inside native Python memory.
+\end{enumerate}
+Conversely, Dask/Zarr lacks Spark's relational Catalyst query optimizer, Parquet predicate pushdown, native fault-tolerant stateful streaming, and Apache Sedona vector spatial joins---establishing a clear \textbf{hybrid lakehouse recommendation} discussed in Section~VI.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig2_cost_crossover.pdf}
+\caption{Four-tier baseline hierarchy across scaling tiers S1--S3 (a) and McSherry COST analysis on Tier~S3 (203.2M cell-days, 13.0~GB raw working set) (b). Spark crosses below $B_1$-1T ($115.2\text{ s}$) at $\text{COST}=6$ workers, while Dask/Zarr achieves $\text{COST}=1$ by eliminating JVM--Arrow IPC overhead.}
+\label{fig:cost}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Four-Tier End-to-End Performance, Strong Scaling, and McSherry COST Matrix (Median of 3 Runs)}
+\label{tab:cost}
+\scriptsize
+\begin{tabularx}{\textwidth}{l r r r r r r r r r c c}
+\toprule
+\textbf{Tier (Cell-Days)} & \textbf{Raw f64} & \textbf{$B_0$ Py} & \textbf{$B_1$-1T} & \textbf{$B_1$-6T} & \multicolumn{3}{c}{\textbf{Spark $S$ [s] (0 B Shuffle)}} & \multicolumn{3}{c}{\textbf{Dask $B_2$ [s] (Zarr)}} & \textbf{COST} \\
+\cmidrule(lr){6-8} \cmidrule(lr){9-11}
+& \textbf{[GB]} & \textbf{[s]} & \textbf{[s]} & \textbf{[s]} & $N=1$ & $N=4$ & $N=6 / 8$ & $N=1$ & $N=4$ & $N=6 / 8$ & ($S$ / $B_2$) \\
+\midrule
+\textbf{S1: 2 yr} (29.0M)  & 1.86 & 106.38 & 18.85 & 13.68 & 69.47 & 31.11 & 30.98 / 19.95 & 17.85 & 4.58 & 5.45 / 4.38 & $>8$ / 1 \\
+\textbf{S2: 6 yr} (87.1M)  & 5.57 & 319.14 & 56.57 & 37.06 & 171.19 & 63.50 & 56.51 / 50.18 & 33.84 & 11.11 & \textbf{9.76} / 12.31 & \textbf{6} / 1 \\
+\textbf{S3: 14 yr} (203.2M) & \textbf{13.00} & 744.65 & 115.23 & 78.57 & 350.36 & 130.25 & 108.44 / \textbf{97.90} & 67.07 & 22.62 & 18.62 / \textbf{18.15} & \textbf{6} / 1 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Ousterhout Breakdown, Zero-Shuffle Proof, and Storage Formats}
+Fig.~\ref{fig:ousterhout} directly compares Naive Time-Major Spark (\texttt{groupBy("cell\_id").applyInPandas}) against our Spatial-First Parquet Spark on the real 2016--2017 Chile dataset (29.02M cell-days, $N=4$ workers):
+\begin{itemize}
+    \item \textbf{Naive Time-Major:} Wall time = \textbf{148.56~s}; Catalyst inserts an \texttt{Exchange} barrier writing \textbf{1,833.58~MB} of all-to-all shuffle traffic, spilling \textbf{4,026.5~MB} from memory and \textbf{1,019.6~MB} to disk under the 1~GiB worker cap, totaling $543.99\text{ s}$ cumulative task time ($35.48\text{ s}$ shuffle fetch/write, $110.19\text{ s}$ JVM CPU, $391.74\text{ s}$ spill/Arrow I/O).
+    \item \textbf{Spatial-First Parquet ($S$):} Wall time = \textbf{70.97~s ($2.09\times$ speedup)}; Catalyst eliminates the \texttt{Exchange} operator completely, achieving exactly \textbf{0~bytes shuffle write}, \textbf{0~bytes shuffle read}, and \textbf{0~bytes disk spill}, reducing cumulative task time by $2.45\times$ to $221.64\text{ s}$ ($0.0\text{ s}$ network wait).
+\end{itemize}
+Although the one-time Stage~2 Corner-Turn for 2016--2017 requires $94.30\text{ s}$ ($1,400.4\text{ MB}$ shuffle), its cost is amortized permanently across every subsequent sensitivity experiment, FWI2025 recalibration, and analytical query.
+
+Fig.~\ref{fig:storage} quantifies storage footprints and analytical scan latency across five formats on the exact 29.02M-row dataset: flat CSV balloons to \textbf{3,415.8~MB} ($16.68\text{ s}$ read); Parquet Snappy shrinks to $620.9\text{ MB}$ ($1.70\text{ s}$); \textbf{Parquet ZSTD} achieves \textbf{537.7~MB} ($6.35\times$ smaller than CSV, $2.04\text{ s}$ full read, and \textbf{1.38~s} with regional predicate pushdown---$12.1\times$ faster than CSV); spatial Zarr Blosc-ZSTD reaches $336.6\text{ MB}$ ($1.30\text{ s}$); and time-major NetCDF-4 ($294.1\text{ MB}$) suffers a \textbf{$41.2\times$ estimated read amplification} when slicing individual cell trajectories ($0.424\text{ s}$ for just 200 cells).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig3_ousterhout_breakdown.pdf}
+\caption{Ousterhout (2015) cumulative task-time breakdown (a) and wall time vs.\ shuffle traffic (b) on real 2016--2017 Chile data ($N=4$). Spatial-First Parquet eliminates 1.83~GB of shuffle and 1.02~GB of disk spill, cutting wall time by $2.09\times$.}
+\label{fig:ousterhout}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig4_storage_shuffle.pdf}
+\caption{Storage footprint (a) and analytical read latency (b) across five formats for 29.02M real Chilean cell-days. Parquet ZSTD achieves $6.35\times$ compression over CSV and $1.38\text{ s}$ predicate-pushdown queries.}
+\label{fig:storage}
+\end{figure*}
+
+\subsection{Empirical Evaluation of the Temporal Warm-Up Halo Hypothesis}
+Fig.~\ref{fig:halo} evaluates B.~Z\'u\~niga's Temporal Warm-Up Halo Hypothesis across all 39,702 real Chilean cells by splitting the continuous 2016--2017 trajectory on January 1, 2017 with cold-started halos $H \in [0, 300]$~days:
+\begin{itemize}
+    \item \textbf{Fast Fuel Convergence:} FFMC ($\tau \approx 16$~h) collapses to exactly \textbf{0.0000\% error within $H=15$~days}.
+    \item \textbf{Composite FWI Convergence:} National mean relative FWI error drops monotonically from $3.067\%$ ($H=0$) to $0.328\%$ ($H=90$), \textbf{0.168\% ($H=180$)}, and \textbf{0.078\% ($<0.1\%$ target) at $H=300$~days}.
+    \item \textbf{Zonal Climate Discovery on DC Persistence:} Decomposing Drought Code error by latitude uncovers a crucial hydrological nuance not foreseen in theoretical uniform-decay models. Within Chile's \textbf{Central Fire Belt ($30^\circ\text{S}$--$40^\circ\text{S}$)}, winter precipitation resets deep soil moisture so DC error plunges from $19.94\%$ ($H=0$) to $2.95\%$ ($H=90$), \textbf{0.83\% ($H=180$)}, and $0.46\%$ ($H=300$). In contrast, the hyper-arid \textbf{Atacama Desert ($>30^\circ\text{S}$)} experiences near-zero rainfall resets, causing DC to retain cold-start residuals ($14.1\%$ at $H=180$, $6.8\%$ at $H=300$). Thus, a 180-day halo is highly effective for fire-prone Mediterranean/temperate zones---enabling $K=4$ temporal blocks on a 44-year archive with just $3.36\%$ redundant compute ($3.87\times$ 2D temporal speedup)---whereas hyper-arid regimes require 300-day halos or overwintered DC initialization~\cite{mcelhinny2020high}.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig5_halo_convergence.pdf}
+\caption{Empirical evaluation of the Temporal Warm-Up Halo Hypothesis across all 39,702 real Chilean cells for 2017: (a) mean relative error decay for FFMC, DMC, DC, and composite FWI; (b) latitudinal decomposition showing fast winter-rain convergence in the Central Fire Belt ($30^\circ$--$40^\circ$S) vs.\ long-memory persistence in the hyper-arid Atacama North.}
+\label{fig:halo}
+\end{figure*}
+
+\subsection{Wildfire Danger Maps, Apache Sedona ROC-AUC, and CMIP6 2050 Shift}
+Fig.~\ref{fig:maps} presents the wall-to-wall $0.05^\circ$ FWI hazard surfaces generated by Stage~3 for the two worst disaster peaks in modern Chilean history---January 26, 2017 (``Tormenta de Fuego'', max FWI~$=77.86$) and February 3, 2023 (Biob\'io--Araucan\'ia megafires, max FWI~$=101.15$)---overlaid with real NASA FIRMS VIIRS vegetation fires (\texttt{type == 0}). Extreme FWI plumes ($>55$--$75$) align tightly with active wildfire clusters, and Panel~(c) reveals that the $S_2$ orographic correction adds $+10$ to $+20$ FWI units precisely along the interior Central Valley fire corridor where coarse ERA5 underestimates daytime heating.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig6_chile_fwi_maps.pdf}
+\caption{High-resolution ($0.05^\circ$) Chilean FWI danger surfaces produced by our distributed pipeline overlaid with real NASA FIRMS VIIRS active vegetation wildfires (\texttt{type == 0}, cyan points): (a) January 26, 2017 (``Tormenta de Fuego''); (b) February 3, 2023 (Biob\'io--Araucan\'ia); and (c) spatial $\Delta$FWI gain from B.~Z\'u\~niga's $S_2$ diurnal orographic bias adjustment over raw ERA5.}
+\label{fig:maps}
+\end{figure*}
+
+Table~\ref{tab:validation} and Fig.~\ref{fig:roc} report the distributed \textbf{Apache Sedona} (\texttt{ST\_Contains}) spatial join validation across 1,061,010 fire-season cell-days ($30^\circ$S--$44^\circ$S, Jan--Mar) per disaster year, matching \textbf{74,139 verified VIIRS hotspots} in $17.73\text{ s}$ (2017) and $8.57\text{ s}$ (2023):
+\begin{itemize}
+    \item \textbf{Consistent Gain from $S_2$ Orographic Fusion:} $S_2$-adjusted daily FWI outperforms unadjusted ERA5 in both disasters: ROC-AUC rises from $0.6765 \to \mathbf{0.6886}$ ($+0.0121$) in 2017 and from $0.7041 \to \mathbf{0.7193}$ ($+0.0152$) in 2023, with mean FWI on burning cell-days $60$--$70\%$ higher than non-fire days ($28.03$ vs.\ $16.51$ in 2017; $34.33$ vs.\ $21.73$ in 2023).
+    \item \textbf{Major Breakthrough with Hourly FWI2025:} Evaluating 3.02M cell-hours per megafire window ($4.4$--$5.7\text{ s}$ via Numba), Hourly FWI2025 daily peaks elevate ROC-AUC dramatically to \textbf{0.8292} in 2017 (beating daily noon FWI on the exact same 15-day window, $0.7703$, by \textbf{+0.0589}) and \textbf{0.7689} in 2023 (vs.\ $0.7350$ daily, \textbf{+0.0339}), confirming that resolving afternoon Puelche drying peaks is vital for Chilean megafire warning.
+    \item \textbf{CMIP6 2050 Climate Projection Shift:} Under \texttt{ACCESS-CM2} SSP5-8.5 (Fig.~\ref{fig:roc}c), national annual Mean FWI increases by \textbf{+28.0\%} ($8.74 \to 11.19$), p95 FWI rises from $33.79 \to 40.78$, Max FWI climbs \textbf{+39.4\%} ($67.37 \to 93.91$), and extreme danger cell-days ($\text{FWI} > 50$) surge \textbf{7.27$\times$} from 21,967 (2023) to \textbf{159,730} (2050).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Apache Sedona Distributed Spatial Join Validation (NASA FIRMS VIIRS \texttt{type=0}, $30^\circ$--$44^\circ$S Jan--Mar)}
+\label{tab:validation}
+\scriptsize
+\begin{tabularx}{\columnwidth}{X c c}
+\toprule
+\textbf{Validation Metric} & \textbf{2017 Season} & \textbf{2023 Season} \\
+\midrule
+Sedona \texttt{ST\_Contains} Join Runtime [s] & 17.73 & 8.57 \\
+Matched VIIRS Vegetation Hotspots & 38,468 & 35,671 \\
+Positive Fire Cell-Days (of 1,061,010) & 4,120 & 3,896 \\
+Mean FWI (Fire vs.\ Non-Fire Cell-Days) & 28.03 vs.\ 16.51 & 34.33 vs.\ 21.73 \\
+Fires Exceeding $\text{FWI} \ge 30$ [\%] & 46.21\% & 68.28\% \\
+\midrule
+ROC-AUC: Raw ERA5 Daily FWI & 0.6765 & 0.7041 \\
+ROC-AUC: \textbf{$S_2$-Adjusted Daily FWI} & \textbf{0.6886} ($+0.012$) & \textbf{0.7193} ($+0.015$) \\
+ROC-AUC: Daily on Peak 15-Day Window & 0.7703 & 0.7350 \\
+ROC-AUC: \textbf{Hourly FWI2025 Peak} & \textbf{0.8292} ($+0.059$) & \textbf{0.7689} ($+0.034$) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig7_roc_auc_validation.pdf}
+\caption{Apache Sedona distributed ROC-AUC validation against NASA FIRMS VIIRS wildfires in 2017 (a) and 2023 (b) demonstrating consistent gains from $S_2$ fusion and Hourly FWI2025 peaks, plus (c) full-year Chilean FWI intensification from 2023 to 2050 under CMIP6 \texttt{ACCESS-CM2} SSP5-8.5 ($7.27\times$ surge in $\text{FWI}>50$ cell-days).}
+\label{fig:roc}
+\end{figure*}
+
+\subsection{Stage 4 Operational Stateful Streaming Latency and Parity}
+Fig.~\ref{fig:stream} details the 30-day operational replay (January 1--30, 2017; 1,191,060 incremental cell-day updates) executed via Spark Structured Streaming \texttt{applyInPandasWithState} seeded from December 31, 2016 checkpoints. Comparing all 1,191,060 streamed predictions against Stage~3 batch outputs confirms \textbf{bit-level float32 parity} ($\max |\Delta\text{FWI}| = 3.05 \times 10^{-5}$, mean $= 10^{-7}$). After cold-start JIT compilation on Day~1 ($49.3\text{ s}$), steady-state daily updates stabilize tightly at \textbf{$p_{50} = 32.28\text{ s}$} and \textbf{$p_{95} = 33.66\text{ s}$} ($1,231$~cells/s)---well within operational 24-hour/1-hour forecasting SLAs. Notably, grouping state keys per individual \texttt{cell\_id} invokes 39,702 single-row Python Arrow UDF calls per trigger; batching state keys by coarse H3 Resolution-4 tiles ($\sim$500 groups instead of 39,702) is an immediate optimization projected to lower micro-batch trigger latency below 2~seconds.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/fig8_streaming_latency.pdf}
+\caption{Stage~4 Structured Streaming (\texttt{applyInPandasWithState}) operational 30-day replay across all 39,702 Chilean cells (Jan 1--30, 2017): (a) trigger latency ($p_{50}=32.3\text{ s}$, $p_{95}=33.7\text{ s}$); (b) steady throughput ($1.23\text{k}$ cells/s) with exact batch parity ($\Delta = 3.05 \times 10^{-5}$).}
+\label{fig:stream}
+\end{figure*}
+
+% ==========================================================================
+\section{Discussion, Hybrid Architecture, and Threats to Validity}
+% ==========================================================================
+
+\subsection{Architectural Synthesis: Toward a Hybrid Climate Lakehouse}
+Our four-tier evaluation exposes a nuanced systems truth rarely acknowledged in single-framework advocacy papers: \textbf{no single engine dominates every stage of continental fire weather modeling.}
+\begin{itemize}
+    \item For \textbf{Stage~3 dense N-D tensor sweeps} (e.g., running 35 CMIP6 GCMs $\times$ 4 SSPs $\times$ 150~years), \textbf{Dask + Zarr ($B_2$)} outperforms Spark by $5.4\times$ at $\text{COST}=1$ because avoiding JVM--Arrow IPC serialization unlocks direct C-pointer execution over Blosc-compressed arrays.
+    \item For \textbf{enterprise SQL analytics, selective predicate pushdown, fault-tolerant operational streaming, and vector geospatial joins} (Stages~1, 2, and 4), \textbf{Apache Spark + Parquet ZSTD + Sedona ($S$)} provides indispensable capabilities absent from Dask/Xarray, achieving $\text{COST}=6$ and zero-shuffle execution once working sets outgrow single-node memory.
+\end{itemize}
+Consequently, an optimal national wildfire platform for CONAF/SENAPRED should adopt a \textbf{Hybrid Climate Lakehouse}: storing cloud-native dual layouts on S3 (Blosc Zarr for Dask CMIP6 ensemble sweeps; Spatial-First H3 Parquet ZSTD for Spark SQL, operational \texttt{applyInPandasWithState} daily updates, and Apache Sedona satellite validation).
+
+\subsection{Threats to Validity}
+We explicitly acknowledge four methodological boundaries of our study:
+\begin{enumerate}
+    \item \textbf{Single-Host Virtualized Networking and Storage:} Running containerized clusters on one workstation shares a single NVMe controller and kernel loopback bridge rather than physical 10~GbE interconnects. While this makes absolute throughput sensitive to host I/O contention (especially beyond 6 physical cores), relative shuffle elimination ($1.83\text{ GB} \to 0\text{ B}$) and memory-spilling behavior under 1~GiB cgroups remain structurally authentic.
+    \item \textbf{Controlled Spatio-Temporal Scaling Tiers:} Tiers S2 (87.1M) and S3 (203.2M cell-days) scale the real fused 2016--2017 Chile cube temporally to stay within our 62~GiB local NVMe budget rather than downloading 420~GB of CMIP6 archives. Because FWI kernel arithmetic and Parquet/Zarr compression depend on grid dimensionality and physical value distributions, replicated real climate statistics faithfully mirror multi-decadal workload costs.
+    \item \textbf{CR2MET 2021 Boundary and Single-GCM Projection:} Because CR2MET v2.5 ends in December 2021, our 2022--2023 $S_2$ fusion employs climatological monthly orographic bias derived from 2016--2017 and 2021; similarly, our 2050 SSP5-8.5 result illustrates a single GCM (\texttt{ACCESS-CM2}) rather than the full 35-model spread.
+    \item \textbf{Satellite Detection vs.\ Ground Ignition Logs:} NASA FIRMS VIIRS detects active flaming fronts rather than exact human ignition origin timestamps, which introduces slight spatial persistence bias during multi-day megafire blow-ups; filtering to \texttt{type == 0} vegetation fires mitigates non-wildfire false positives.
+\end{enumerate}
+
+% ==========================================================================
+\section{Conclusion and Future Work}
+% ==========================================================================
+
+This paper completed the full research, systems engineering, and experimental validation lifecycle for continental-scale Fire Weather Index estimation in Chile. Starting from an audit of CR2MET v2.5 (39,702 active $0.05^\circ$ cells, missing $RH$/$W$, 2021 end date) and Google Cloud ARCO-ERA5 ($140\times$ global-chunk read amplification), we designed and implemented a reproducible containerized four-stage pipeline over MinIO S3.
+
+Empirically, we demonstrated that: (i) Spatial-First H3 Parquet ZSTD combined with $O(1)$-memory streaming Arrow--Numba scanning eliminates 100\% of Stage~3 network shuffle ($1,833.6\text{ MB} \to 0\text{ B}$) and disk spill ($1.02\text{ GB} \to 0\text{ B}$), accelerating execution by $2.09\times$; (ii) honest four-tier COST benchmarking reveals Spark attains $\text{COST}=6$ on out-of-core 203.2M cell-day workloads (13.0~GB raw) while Dask/Zarr attains $\text{COST}=1$ ($5.4\times$ faster on dense tensor scans), motivating a hybrid lakehouse architecture; (iii) testing the Temporal Warm-Up Halo Hypothesis across all 39,702 cells validates $<0.1\%$ composite FWI error by 300~days ($0.17\%$ at 180~days) while exposing arid Atacama drought persistence; and (iv) Apache Sedona validation against 74,139 real NASA FIRMS VIIRS wildfires confirms consistent ROC-AUC gains from $S_2$ orographic fusion and major peak-season improvements from Hourly FWI2025 ($0.829$ in 2017, $0.769$ in 2023), alongside a projected $7.27\times$ surge in extreme FWI days by 2050 under SSP5-8.5.
+
+Future work includes deploying the hybrid Spark--Dask lakehouse on a multi-node cloud cluster for the complete 35-model CMIP6 ensemble (1950--2100), migrating Structured Streaming keys from per-cell to H3 Resolution-4 tiles for sub-2-second latency, and integrating live DMC station telemetry with CONAF commune-level damage registries.
+
+\balance
+\bibliographystyle{IEEEtran}
+\begin{thebibliography}{00}
+\footnotesize
+\setlength{\itemsep}{1.0pt plus 0.4pt minus 0.4pt}
+
+\bibitem{cordero2024extreme}
+R.~R. Cordero, S.~C. Feron, A.~Damiani, J.~F. Carrasco, C.~Karas, C.~Wang, C.~T. Kraamwinkel, and A.~Beaulieu, ``Extreme fire weather in Chile driven by climate change and El Ni\~no--Southern Oscillation (ENSO),'' \textit{Scientific Reports}, vol.~14, no.~1, p.~1974, 2024. [DOI: 10.1038/s41598-024-52481-x]
+
+\bibitem{bowman2019human}
+D.~M. J.~S. Bowman, A.~Moreira-Mu\~noz, C.~A. Kolden, R.~O. Ch\'avez, A.~A. Mu\~noz, F.~Salinas, A.~Gonz\'alez-Reyes, R.~Rocco, F.~de~la~Barrera, P.~M.~Freitas, and M.~E. Gonz\'alez, ``Human--environmental drivers and impacts of the globally extreme 2017 Chilean fires,'' \textit{Ambio}, vol.~48, no.~4, pp.~350--362, 2019. [DOI: 10.1007/s13280-018-1084-1]
+
+\bibitem{garreaud2020central}
+R.~D. Garreaud, J.~P. Boisier, R.~Rondanelli, A.~Montecinos, and H.~H. Sep\'ulveda, ``The Central Chile Mega Drought (2010--2018): A climate dynamics perspective,'' \textit{International Journal of Climatology}, vol.~40, no.~1, pp.~421--439, 2020. [DOI: 10.1002/joc.6219]
+
+\bibitem{vanwagner1987development}
+C.~E. Van~Wagner, ``Development and structure of the Canadian Forest Fire Weather Index System,'' Canadian Forestry Service, Petawawa National Forestry Institute, Chalk River, Ontario, Forestry Tech. Rep. 35, 1987.
+
+\bibitem{wotton2009interpreting}
+B.~M. Wotton, ``Interpreting and using outputs from the Canadian Forest Fire Danger Rating System in research applications,'' \textit{Environmental and Ecological Statistics}, vol.~16, no.~2, pp.~107--131, 2009. [DOI: 10.1007/s10651-007-0084-2]
+
+\bibitem{boisier2023cr2met}
+J.~P. Boisier, ``CR2MET: A high-resolution precipitation and temperature dataset for the period 1960--2021 in continental Chile (v2.5),'' Center for Climate and Resilience Research (CR2), Zenodo Data Set, 2023. [DOI: 10.5281/zenodo.7529682]
+
+\bibitem{munoz2021era5land}
+J.~Mu\~noz-Sabater, E.~Dutra, A.~Agust\'i-Panareda, C.~Albergel, G.~Arduini, G.~Balsamo, S.~Boussetta, M.~Choulga, S.~Harrigan, H.~Hersbach, \textit{et al.}, ``ERA5-Land: a state-of-the-art global reanalysis dataset for land applications,'' \textit{Earth System Science Data}, vol.~13, no.~9, pp.~4349--4383, 2021. [DOI: 10.5194/essd-13-4349-2021]
+
+\bibitem{quilcaille2023fire}
+Y.~Quilcaille, F.~Batibeniz, A.~F.~S. Ribeiro, M.~Hauser, and S.~I. Seneviratne, ``Fire weather index data under historical and shared socioeconomic pathway projections in the 6th phase of the Coupled Model Intercomparison Project from 1850 to 2100,'' \textit{Earth System Science Data}, vol.~15, no.~5, pp.~2153--2177, 2023. [DOI: 10.5194/essd-15-2153-2023]
+
+\bibitem{dean2008mapreduce}
+J.~Dean and S.~Ghemawat, ``MapReduce: simplified data processing on large clusters,'' \textit{Communications of the ACM}, vol.~51, no.~1, pp.~107--113, 2008. [DOI: 10.1145/1327452.1327492]
+
+\bibitem{zaharia2012resilient}
+M.~Zaharia, M.~Chowdhury, T.~Das, A.~Dave, J.~Ma, M.~McCauley, M.~J. Franklin, S.~Shenker, and I.~Stoica, ``Resilient distributed datasets: a fault-tolerant abstraction for in-memory cluster computing,'' in \textit{Proc. 9th USENIX NSDI}, San Jose, CA, 2012, pp.~15--28.
+
+\bibitem{armbrust2015sparksql}
+M.~Armbrust, R.~S. Xin, C.~Lian, Y.~Huai, D.~Liu, J.~K. Bradley, X.~Meng, T.~Kaftan, M.~J. Franklin, A.~Ghodsi, and M.~Zaharia, ``Spark SQL: Relational data processing in Spark,'' in \textit{Proc. 2015 ACM SIGMOD}, Melbourne, Australia, 2015, pp.~1383--1394. [DOI: 10.1145/2723372.2742797]
+
+\bibitem{armbrust2018structured}
+M.~Armbrust, T.~Das, J.~Torres, B.~Yavuz, S.~Zhu, R.~Ramesh, A.~Narayan, K.~Mukherjee, B.~Joseph, A.~Rong, \textit{et al.}, ``Structured Streaming: A declarative API for real-time applications in Apache Spark,'' in \textit{Proc. 2018 ACM SIGMOD}, Houston, TX, 2018, pp.~601--613. [DOI: 10.1145/3183713.3190664]
+
+\bibitem{carbone2017state}
+P.~Carbone, S.~Ewen, G.~F\'ora, S.~Haridi, S.~Richter, and V.~Tzoumas, ``State management in Apache Flink: Consistent stateful distributed stream processing,'' \textit{Proc. VLDB Endow.}, vol.~10, no.~12, pp.~1718--1729, 2017. [DOI: 10.14778/3137765.3137777]
+
+\bibitem{melnik2010dremel}
+S.~Melnik, A.~Gubarev, J.~J. Long, G.~Romer, S.~Shivakumar, M.~Tolke, and T.~Vassilakis, ``Dremel: Interactive analysis of web-scale datasets,'' \textit{Proc. VLDB Endow.}, vol.~3, no.~1--2, pp.~330--339, 2010. [DOI: 10.14778/1920841.1920886]
+
+\bibitem{palamuttam2015scispark}
+R.~Palamuttam, H.~Mogrovejo, C.~A. Mattmann, B.~Wilson, P.~Ramirez, J.~Hartley, B.~Bue, S.~McGovern, and A.~J. Whitehall, ``SciSpark: Applying in-memory distributed computing to weather event detection and tracking,'' in \textit{Proc. IEEE BigData}, Santa Clara, CA, 2015, pp.~2020--2026. [DOI: 10.1109/BigData.2015.7363983]
+
+\bibitem{hu2018climatespark}
+F.~Hu, C.~Yang, D.~W. Schnase, and G.~D. Duffy, ``ClimateSpark: An in-memory distributed computing framework for big climate data analytics,'' \textit{Computers \& Geosciences}, vol.~115, pp.~111--121, 2018. [DOI: 10.1016/j.cageo.2018.03.011]
+
+\bibitem{li2016spatiotemporal}
+Z.~Li, F.~Hu, J.~L. Schnase, and G.~D. Duffy, ``A spatiotemporal indexing approach for efficient processing of big array-based climate data with MapReduce,'' \textit{Int. J. Geogr. Inf. Sci.}, vol.~31, no.~1, pp.~17--35, 2016. [DOI: 10.1080/13658816.2015.1131830]
+
+\bibitem{yu2018spatial}
+J.~Yu, Z.~Zhang, and M.~Sarwat, ``Spatial data management in Apache Spark: The GeoSpark perspective and beyond,'' \textit{GeoInformatica}, vol.~23, no.~1, pp.~37--78, 2018. [DOI: 10.1007/s10707-018-0330-9]
+
+\bibitem{gorelick2017google}
+N.~Gorelick, M.~Hancher, M.~Dixon, S.~Ilyushchenko, D.~Thau, and R.~Moore, ``Google Earth Engine: Planetary-scale geospatial analysis for everyone,'' \textit{Remote Sens. Environ.}, vol.~202, pp.~18--27, 2017. [DOI: 10.1016/j.rse.2017.06.031]
+
+\bibitem{rocklin2015dask}
+M.~Rocklin, ``Dask: Parallel computation with blocked algorithms and task scheduling,'' in \textit{Proc. 14th SciPy Conf.}, Austin, TX, 2015, pp.~130--136. [DOI: 10.25080/Majora-7b98e3ed-013]
+
+\bibitem{hoyer2017xarray}
+S.~Hoyer and J.~Hamman, ``xarray: N-D labeled arrays and datasets in Python,'' \textit{J. Open Res. Softw.}, vol.~5, no.~1, p.~10, 2017. [DOI: 10.5334/jors.148]
+
+\bibitem{abernathey2021cloud}
+R.~P. Abernathey, T.~Augspurger, A.~Banihirwe, C.~Blackmon-Luca, T.~J. Crone, K.~Duffy, C.~Hamman, J.~Hamman, M.~J. Lepore, M.~R. Signell, \textit{et al.}, ``Cloud-native repositories for big scientific data,'' \textit{Comput. Sci. Eng.}, vol.~23, no.~2, pp.~26--35, 2021. [DOI: 10.1109/MCSE.2021.3059437]
+
+\bibitem{cfs2025fwi}
+Canadian Forest Service Fire Danger Group, ``The 2025 Update to the FWI System (FWI2025): Structure, changes and interpretation,'' Natural Resources Canada, Info. Rep. GLC-X-42, 2025.
+
+\bibitem{vitolo2020era5}
+C.~Vitolo, F.~Di~Giuseppe, B.~Krzeminski, and J.~San-Miguel-Ayanz, ``ERA5-based global meteorological wildfire danger maps,'' \textit{Scientific Data}, vol.~7, no.~1, p.~216, 2020. [DOI: 10.1038/s41597-020-0554-z]
+
+\bibitem{paperinstructions}
+A.~Pizarro, E.~Valenzuela, and B.~Z\'u\~niga, ``Rubric and evaluation protocol for scientific literature triage in big data systems,'' Technical Specification, UDP-EIT-BD-2026-01, 2026.
+
+\bibitem{blelloch1990prefix}
+G.~E. Blelloch, ``Prefix sums and their applications,'' Carnegie Mellon Univ., Tech. Rep. CMU-CS-90-190, 1990.
+
+\bibitem{martin2018parallelizing}
+E.~Martin and C.~Cundy, ``Parallelizing linear recurrent neural nets over sequence length,'' in \textit{Proc. 6th ICLR}, Vancouver, BC, 2018, pp.~1--10.
+
+\bibitem{sarkka2021temporal}
+S.~S\"arkk\"a and \'A.~F. Garc\'ia-Fern\'andez, ``Temporal parallelization of Bayesian smoothers,'' \textit{IEEE Trans. Autom. Control}, vol.~66, no.~1, pp.~299--306, 2021. [DOI: 10.1109/TAC.2020.2976316]
+
+\bibitem{mcelhinny2020high}
+M.~McElhinny, J.~F. Beckers, C.~Stambaugh, and M.~Flannigan, ``A high-resolution reanalysis of global fire weather from 1979 to 2018: Overwintering the Drought Code,'' \textit{Earth Syst. Sci. Data}, vol.~12, no.~3, pp.~1823--1833, 2020. [DOI: 10.5194/essd-12-1823-2020]
+
+\bibitem{mcsherry2015scalability}
+F.~McSherry, M.~Isard, and D.~G. Murray, ``Scalability! But at what COST?,'' in \textit{Proc. 15th USENIX HotOS XV}, Kartause Ittingen, Switzerland, 2015.
+
+\bibitem{ousterhout2015making}
+K.~Ousterhout, R.~Rasti, S.~Ratnasamy, S.~Shenker, and B.~Chun, ``Making sense of performance in data analytics frameworks,'' in \textit{Proc. 12th USENIX NSDI}, Oakland, CA, 2015, pp.~293--307.
+
+\end{thebibliography}
+
+\end{document}

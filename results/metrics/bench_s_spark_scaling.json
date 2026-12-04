@@ -1,0 +1,439 @@
+{
+  "records": [
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 1,
+      "tier": "S1_2yr",
+      "cell_days": 29022162,
+      "runs": 3,
+      "median_sec": 69.468,
+      "std_sec": 5.536,
+      "raw_sec": [
+        72.995,
+        69.468,
+        59.893
+      ],
+      "throughput_m_cell_days_per_sec": 0.42,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 13257.99,
+        "jvm_gc_ms": 3845.0,
+        "serialization_ms": 665.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 37476.01,
+        "total_task_time_ms": 54579
+      },
+      "swap_delta_mb": 0.0
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 1,
+      "tier": "S2_6yr",
+      "cell_days": 87066486,
+      "runs": 3,
+      "median_sec": 171.185,
+      "std_sec": 1.457,
+      "raw_sec": [
+        171.185,
+        170.875,
+        174.109
+      ],
+      "throughput_m_cell_days_per_sec": 0.51,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 54739.95,
+        "jvm_gc_ms": 8629.0,
+        "serialization_ms": 725.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 103255.05,
+        "total_task_time_ms": 166624
+      },
+      "swap_delta_mb": 109.45
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 1,
+      "tier": "S3_14yr",
+      "cell_days": 203155134,
+      "runs": 3,
+      "median_sec": 350.355,
+      "std_sec": 4.698,
+      "raw_sec": [
+        357.909,
+        346.613,
+        350.355
+      ],
+      "throughput_m_cell_days_per_sec": 0.58,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 111031.63,
+        "jvm_gc_ms": 13841.0,
+        "serialization_ms": 629.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 214506.37,
+        "total_task_time_ms": 339379
+      },
+      "swap_delta_mb": 54.55
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 2,
+      "tier": "S1_2yr",
+      "cell_days": 29022162,
+      "runs": 3,
+      "median_sec": 47.963,
+      "std_sec": 1.288,
+      "raw_sec": [
+        47.963,
+        49.171,
+        46.043
+      ],
+      "throughput_m_cell_days_per_sec": 0.61,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 15002.21,
+        "jvm_gc_ms": 4446.0,
+        "serialization_ms": 799.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 41015.79,
+        "total_task_time_ms": 60464
+      },
+      "swap_delta_mb": 3.69
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 2,
+      "tier": "S2_6yr",
+      "cell_days": 87066486,
+      "runs": 3,
+      "median_sec": 106.615,
+      "std_sec": 7.436,
+      "raw_sec": [
+        107.393,
+        106.615,
+        91.244
+      ],
+      "throughput_m_cell_days_per_sec": 0.82,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 58868.82,
+        "jvm_gc_ms": 10620.0,
+        "serialization_ms": 730.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 99777.18,
+        "total_task_time_ms": 169266
+      },
+      "swap_delta_mb": 66.48
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 2,
+      "tier": "S3_14yr",
+      "cell_days": 203155134,
+      "runs": 3,
+      "median_sec": 199.419,
+      "std_sec": 6.141,
+      "raw_sec": [
+        199.419,
+        210.994,
+        196.888
+      ],
+      "throughput_m_cell_days_per_sec": 1.02,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 120000.56,
+        "jvm_gc_ms": 14777.0,
+        "serialization_ms": 661.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 231906.44,
+        "total_task_time_ms": 366684
+      },
+      "swap_delta_mb": 103.71
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 4,
+      "tier": "S1_2yr",
+      "cell_days": 29022162,
+      "runs": 3,
+      "median_sec": 31.11,
+      "std_sec": 4.889,
+      "raw_sec": [
+        36.792,
+        24.822,
+        31.11
+      ],
+      "throughput_m_cell_days_per_sec": 0.93,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 17392.21,
+        "jvm_gc_ms": 4665.0,
+        "serialization_ms": 1221.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 78296.79,
+        "total_task_time_ms": 100354
+      },
+      "swap_delta_mb": 133.94
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 4,
+      "tier": "S2_6yr",
+      "cell_days": 87066486,
+      "runs": 3,
+      "median_sec": 63.504,
+      "std_sec": 4.38,
+      "raw_sec": [
+        70.261,
+        63.504,
+        59.665
+      ],
+      "throughput_m_cell_days_per_sec": 1.37,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 71236.48,
+        "jvm_gc_ms": 10876.0,
+        "serialization_ms": 921.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 120156.52,
+        "total_task_time_ms": 202269
+      },
+      "swap_delta_mb": 95.56
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 4,
+      "tier": "S3_14yr",
+      "cell_days": 203155134,
+      "runs": 3,
+      "median_sec": 130.249,
+      "std_sec": 5.812,
+      "raw_sec": [
+        130.249,
+        137.997,
+        123.78
+      ],
+      "throughput_m_cell_days_per_sec": 1.56,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 141181.09,
+        "jvm_gc_ms": 15999.0,
+        "serialization_ms": 914.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 265887.91,
+        "total_task_time_ms": 423068
+      },
+      "swap_delta_mb": 224.15
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 6,
+      "tier": "S1_2yr",
+      "cell_days": 29022162,
+      "runs": 3,
+      "median_sec": 30.981,
+      "std_sec": 6.773,
+      "raw_sec": [
+        36.843,
+        30.981,
+        20.471
+      ],
+      "throughput_m_cell_days_per_sec": 0.94,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 21466.03,
+        "jvm_gc_ms": 6112.0,
+        "serialization_ms": 1588.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 68977.97,
+        "total_task_time_ms": 96556
+      },
+      "swap_delta_mb": 187.63
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 6,
+      "tier": "S2_6yr",
+      "cell_days": 87066486,
+      "runs": 3,
+      "median_sec": 56.513,
+      "std_sec": 2.898,
+      "raw_sec": [
+        56.513,
+        59.093,
+        52.076
+      ],
+      "throughput_m_cell_days_per_sec": 1.54,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 86189.23,
+        "jvm_gc_ms": 12735.0,
+        "serialization_ms": 1221.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 156184.77,
+        "total_task_time_ms": 255109
+      },
+      "swap_delta_mb": 183.28
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 6,
+      "tier": "S3_14yr",
+      "cell_days": 203155134,
+      "runs": 3,
+      "median_sec": 108.439,
+      "std_sec": 8.132,
+      "raw_sec": [
+        119.716,
+        108.439,
+        99.858
+      ],
+      "throughput_m_cell_days_per_sec": 1.87,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 169655.3,
+        "jvm_gc_ms": 18222.0,
+        "serialization_ms": 1220.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 309052.7,
+        "total_task_time_ms": 496930
+      },
+      "swap_delta_mb": 456.35
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 8,
+      "tier": "S1_2yr",
+      "cell_days": 29022162,
+      "runs": 3,
+      "median_sec": 19.948,
+      "std_sec": 9.627,
+      "raw_sec": [
+        40.108,
+        19.948,
+        19.435
+      ],
+      "throughput_m_cell_days_per_sec": 1.45,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 24148.47,
+        "jvm_gc_ms": 7376.0,
+        "serialization_ms": 2397.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 88149.53,
+        "total_task_time_ms": 119674
+      },
+      "swap_delta_mb": 88.61
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 8,
+      "tier": "S2_6yr",
+      "cell_days": 87066486,
+      "runs": 3,
+      "median_sec": 50.177,
+      "std_sec": 1.281,
+      "raw_sec": [
+        52.496,
+        50.177,
+        49.505
+      ],
+      "throughput_m_cell_days_per_sec": 1.74,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 101379.43,
+        "jvm_gc_ms": 16262.0,
+        "serialization_ms": 1552.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 179903.57,
+        "total_task_time_ms": 297545
+      },
+      "swap_delta_mb": 141.17
+    },
+    {
+      "engine": "S_spark_spatial_parquet",
+      "workers": 8,
+      "tier": "S3_14yr",
+      "cell_days": 203155134,
+      "runs": 3,
+      "median_sec": 97.897,
+      "std_sec": 2.105,
+      "raw_sec": [
+        102.103,
+        97.897,
+        97.418
+      ],
+      "throughput_m_cell_days_per_sec": 2.08,
+      "has_exchange_operator": false,
+      "shuffle_write_bytes": 0,
+      "shuffle_read_bytes": 0,
+      "memory_bytes_spilled": 0,
+      "disk_bytes_spilled": 0,
+      "ousterhout_ms": {
+        "jvm_cpu_ms": 190510.11,
+        "jvm_gc_ms": 20658.0,
+        "serialization_ms": 1445.0,
+        "shuffle_network_ms": 0.0,
+        "io_arrow_python_ms": 426951.89,
+        "total_task_time_ms": 638120
+      },
+      "swap_delta_mb": 204.75
+    }
+  ]
+}

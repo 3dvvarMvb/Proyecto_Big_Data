@@ -1,0 +1,75 @@
+{
+  "n_active_land_cells": 39702,
+  "n_unique_h3_res6": 27684,
+  "windows": {
+    "2016_2017": {
+      "n_days": 731,
+      "n_cells": 39702,
+      "total_rows": 29022162,
+      "shards": 24,
+      "size_mb": 909.35,
+      "s3_uri": "s3a://fwi-lake/stage1/time_major_2016_2017/",
+      "mean_s2_temp_adjustment_c": 1.602,
+      "rms_s2_temp_adjustment_c": 2.9,
+      "fusion_mode": "CR2MET+ARCO-ERA5_S2",
+      "elapsed_sec": 32.25
+    },
+    "2020_2021": {
+      "n_days": 365,
+      "n_cells": 39702,
+      "total_rows": 14491230,
+      "shards": 12,
+      "size_mb": 453.23,
+      "s3_uri": "s3a://fwi-lake/stage1/time_major_2020_2021/",
+      "mean_s2_temp_adjustment_c": 1.616,
+      "rms_s2_temp_adjustment_c": 2.871,
+      "fusion_mode": "CR2MET+ARCO-ERA5_S2",
+      "elapsed_sec": 27.97
+    },
+    "2022_2023": {
+      "n_days": 365,
+      "n_cells": 39702,
+      "total_rows": 14491230,
+      "shards": 12,
+      "size_mb": 494.21,
+      "s3_uri": "s3a://fwi-lake/stage1/time_major_2022_2023/",
+      "mean_s2_temp_adjustment_c": 1.609,
+      "rms_s2_temp_adjustment_c": 2.729,
+      "fusion_mode": "ARCO-ERA5+CR2MET_Orographic_Climo",
+      "elapsed_sec": 18.63
+    }
+  },
+  "cmip6": {
+    "2023": {
+      "n_days": 365,
+      "n_cells": 39702,
+      "total_rows": 14491230,
+      "shards": 12,
+      "size_mb": 482.37,
+      "s3_uri": "s3a://fwi-lake/stage1/time_major_cmip6_2023/"
+    },
+    "2050": {
+      "n_days": 365,
+      "n_cells": 39702,
+      "total_rows": 14491230,
+      "shards": 12,
+      "size_mb": 479.83,
+      "s3_uri": "s3a://fwi-lake/stage1/time_major_cmip6_2050/"
+    }
+  },
+  "hourly_fwi2025": {
+    "2017_jf": {
+      "n_hours": 360,
+      "n_cells": 8383,
+      "total_cell_hours": 3017880,
+      "size_mb": 32.46
+    },
+    "2023_jf": {
+      "n_hours": 360,
+      "n_cells": 8383,
+      "total_cell_hours": 3017880,
+      "size_mb": 32.65
+    }
+  },
+  "total_elapsed_sec": 123.48
+}

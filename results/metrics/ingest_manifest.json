@@ -1,0 +1,437 @@
+{
+  "timestamp": "2026-12-04T02:50:14Z",
+  "firms": {
+    "viirs_2017_rows": 54842,
+    "viirs_2021_rows": 24669,
+    "viirs_2023_rows": 54947
+  },
+  "cr2met": {
+    "pr_files": [
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_02_005deg.nc",
+        "size_mb": 20.6
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2016_12_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_02_005deg.nc",
+        "size_mb": 19.9
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2017_12_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_02_005deg.nc",
+        "size_mb": 20.6
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2020_12_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_02_005deg.nc",
+        "size_mb": 19.9
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_pr_v2.5_day_2021_12_005deg.nc",
+        "size_mb": 22.01
+      }
+    ],
+    "txn_files": [
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_02_005deg.nc",
+        "size_mb": 20.6
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2016_12_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_02_005deg.nc",
+        "size_mb": 19.9
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2017_12_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_02_005deg.nc",
+        "size_mb": 20.6
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2020_12_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_01_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_02_005deg.nc",
+        "size_mb": 19.9
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_03_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_04_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_05_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_06_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_07_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_08_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_09_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_10_005deg.nc",
+        "size_mb": 22.01
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_11_005deg.nc",
+        "size_mb": 21.31
+      },
+      {
+        "file": "CR2MET_tmin_tmax_v2.5_day_2021_12_005deg.nc",
+        "size_mb": 22.01
+      }
+    ],
+    "total_mb": 2076.39
+  },
+  "arco_era5": {
+    "files": [
+      {
+        "file": "era5_chile_daily_2016_2017.nc",
+        "size_mb": 82.16
+      },
+      {
+        "file": "era5_chile_daily_2020_2021.nc",
+        "size_mb": 40.56
+      },
+      {
+        "file": "era5_chile_daily_2022_2023.nc",
+        "size_mb": 42.23
+      },
+      {
+        "file": "era5_chile_hourly_2017_jf.nc",
+        "size_mb": 33.11
+      },
+      {
+        "file": "era5_chile_hourly_2023_jf.nc",
+        "size_mb": 33.21
+      }
+    ]
+  },
+  "cmip6": {
+    "files": [
+      {
+        "file": "cmip6_ACCESS-CM2_ssp585_chile_2023.nc",
+        "size_mb": 17.69
+      },
+      {
+        "file": "cmip6_ACCESS-CM2_ssp585_chile_2050.nc",
+        "size_mb": 17.6
+      }
+    ]
+  },
+  "minio_raw_objects": 106,
+  "elapsed_sec": 912.82
+}

@@ -7,56 +7,75 @@
 
 ---
 
-## 📌 Documento Maestro de Contexto Completo
+## 📌 Entregables Principales
 
-Para conocer la historia detallada del proyecto, desde cómo se ideó hasta el estado actual, fundamentos matemáticos del FWI, auditoría de datos, respuestas a las dudas del profesor y el diseño arquitectónico de sistemas distribuidos, consulte:
-
-👉 **[`PROYECTO_CONTEXTO_COMPLETO.md`](PROYECTO_CONTEXTO_COMPLETO.md)**
+- **Paper Final IEEE (Ciclo Completo + Resultados Empíricos):** [`Paper_Final/paper_final.pdf`](Paper_Final/paper_final.pdf) ([`paper_final.tex`](Paper_Final/paper_final.tex))
+- **Dashboard Interactivo de Resultados (autocontenido):** [`results/dashboard.html`](results/dashboard.html)
+- **Figuras Vectoriales IEEE (PDF/PNG):** [`results/figures/`](results/figures/)
+- **Métricas y Tablas Reproducibles (CSV/JSON):** [`results/metrics/`](results/metrics/)
+- **Memoria Histórica del Proyecto:** [`PROYECTO_CONTEXTO_COMPLETO.md`](PROYECTO_CONTEXTO_COMPLETO.md)
 
 ---
 
 ## 📁 Estructura del Repositorio
 
-El repositorio está organizado en directorios modulares según los distintos hitos y tipos de entregas:
-
 ```text
 /home/edu/Documentos/proyecto_big_data/
-├── README.md                                    # Esta portada
-├── PROYECTO_CONTEXTO_COMPLETO.md                # Memoria completa y contexto del proyecto
-├── compile_all.sh                               # Script para compilar todos los documentos
+├── README.md                                    # Portada y guía de ejecución
+├── PROYECTO_CONTEXTO_COMPLETO.md                # Memoria histórica y diseño conceptual
+├── docker-compose.yml                           # Clúster Spark / Dask (perfiles exclusivos) + MinIO S3
+├── compile_all.sh                               # Compilación integral de todos los PDFs LaTeX
 │
-├── Propuesta/                                   # HITO 1: Definición del Problema y Propuesta Inicial
-│   ├── README.md                                # Detalle de la propuesta
-│   ├── propuesta_proyecto_fwi_bigdata.tex       # Código fuente LaTeX
-│   ├── propuesta_proyecto_fwi_bigdata.pdf       # Documento compilado
-│   └── wildfire_fwi_bigdata_project.md          # Resumen original en markdown
+├── docker/                                      # Imágenes reproducibles con JARs pre-empaquetados
+│   ├── spark/Dockerfile                         # Apache Spark 3.5.10 + Hadoop-AWS 3.3.4 + Sedona 1.7.0
+│   └── dask/Dockerfile                          # Dask 2024.11 + Xarray + Zarr + Numba
+├── scripts/cluster_ctrl.sh                      # Controlador de perfiles (spark/dask N=1..8)
+├── src/
+│   ├── common/s3_utils.py                       # Helpers MinIO S3A, SparkSession y telemetría REST
+│   ├── fwi_core/van_wagner.py                   # Motor físico Van Wagner (1987) SH + FWI2025 horario + S2
+│   ├── ingest/download_real_data.py             # Ingesta zero-key (CR2MET HTTP 206, ARCO-ERA5, CMIP6, FIRMS)
+│   ├── ingest/generate_scale_tiers.py           # Tiers simétricos S1 (29M), S2 (87M), S3 (203M cd)
+│   ├── pipeline/stage1_fusion_spark.py          # Etapa 1: Fusión S2 + Uber H3 res 6 (39,702 celdas)
+│   ├── pipeline/stage2_corner_turn_spark.py     # Etapa 2: Distributed Corner-Turn Parquet ZSTD + formatos
+│   ├── pipeline/stage3_stateful_scan_spark.py   # Etapa 3: Escaneo Zero-Shuffle O(1)-RAM + FWI2025
+│   ├── pipeline/stage4_streaming_sedona.py      # Etapa 4: Structured Streaming + Apache Sedona ROC-AUC
+│   ├── benchmarks/                              # Suite B0, B1-1T/6T, B2 (Dask), S (Spark), COST y Halo
+│   └── viz/generate_figures_and_dashboard.py    # 8 figuras vectoriales IEEE + results/dashboard.html
+├── tests/test_fwi_physics.py                    # Validación física y paridad numérica (pytest)
 │
-├── Presentaciones/                              # EXPOSICIONES ORALES Y DIAPOSITIVAS
-│   ├── README.md                                # Detalle del material oral
-│   ├── slides_presentacion_fwi.tex              # Presentación en Beamer
-│   ├── slides_presentacion_fwi.pdf              # Diapositivas compiladas
-│   ├── guion_problema_presentacion.tex          # Guion formal del orador
-│   ├── guion_problema_presentacion.pdf          # Guion compilado
-│   └── presentacion.pdf                         # Presentación previa
-│
-└── Estado_del_arte_y_Solucion/                  # HITO 2: Estado del Arte y Solución (IEEE)
-    ├── README.md                                # Detalle del Hito 2
-    ├── state_of_the_art_solution_ieee.tex       # Paper formal IEEE (6 páginas, dos columnas)
-    ├── state_of_the_art_solution_ieee.pdf       # Paper compilado listo para entrega
-    ├── IEEEtran.cls                             # Plantilla oficial IEEE v1.8b
-    ├── auditoria_papers_y_apis.md               # Auditoría técnica de 18 papers y catálogo de 6 APIs
-    └── Paper_instructions.md                    # Pauta de evaluación del profesor
+├── Propuesta/                                   # HITO 1: Propuesta inicial
+├── Presentaciones/                              # Diapositivas Beamer y guion oral
+├── Estado_del_arte_y_Solucion/                  # HITO 2: Estado del Arte y Solución (IEEE)
+└── Paper_Final/                                 # HITO 6: Paper Final Completo (IEEE 10pt)
+    ├── paper_final.tex
+    ├── paper_final.pdf
+    └── IEEEtran.cls
 ```
 
 ---
 
-## 🚀 Compilación Automatizada
+## 🚀 Reproducción Rápida
 
-Para compilar todos los informes, presentaciones y papers de una sola vez:
-
+### 1. Compilar todos los documentos LaTeX (incluyendo `Paper_Final/paper_final.pdf`)
 ```bash
-cd /home/edu/Documentos/proyecto_big_data
 ./compile_all.sh
 ```
 
-El script utiliza el compilador local **Tectonic/pdflatex**, genera todos los PDFs en sus respectivas carpetas y limpia automáticamente los archivos auxiliares temporales.
+### 2. Re-ejecutar el clúster, tests y benchmarks (ajustado a 6C/12T y 14 GiB RAM)
+```bash
+# Construir imágenes (si no están en caché)
+./scripts/cluster_ctrl.sh build
+
+# Ejecutar pruebas físicas unitarias (6 tests)
+python3 src/benchmarks/orchestrate_all.py test
+
+# Ejecutar pipeline completo o barridos de escalabilidad
+python3 src/benchmarks/orchestrate_all.py pipeline
+python3 src/benchmarks/orchestrate_all.py tiers b01_halo spark_sweep dask_sweep consolidate
+
+# Regenerar las 8 figuras IEEE y results/dashboard.html
+docker exec fwi-dask-client python3 -m viz.generate_figures_and_dashboard
+
+# Detener contenedores al finalizar
+./scripts/cluster_ctrl.sh down
+```
