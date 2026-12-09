@@ -91,7 +91,7 @@ services:
       NUMBA_NUM_THREADS: "1"
       AWS_ACCESS_KEY_ID: fwiadmin
       AWS_SECRET_ACCESS_KEY: fwipassword123
-      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+      PYTHONPATH: /workspace/src
     volumes:
       - ./src:/workspace/src:ro
       - ./data:/workspace/data
@@ -179,7 +179,7 @@ services:
       NUMBA_NUM_THREADS: "1"
       AWS_ACCESS_KEY_ID: fwiadmin
       AWS_SECRET_ACCESS_KEY: fwipassword123
-      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+      PYTHONPATH: /workspace/src
     volumes:
       - ./src:/workspace/src:ro
       - ./data:/workspace/data
@@ -207,7 +207,7 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       AWS_ACCESS_KEY_ID: fwiadmin
       AWS_SECRET_ACCESS_KEY: fwipassword123
-      PYTHONPATH: /opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip:/workspace/src
+      PYTHONPATH: /workspace/src
     volumes:
       - ./src:/workspace/src
       - ./tests:/workspace/tests

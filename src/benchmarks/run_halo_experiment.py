@@ -1,6 +1,6 @@
 """
 Empirical Validation of B. Zúñiga's Temporal Warm-Up Halo Hypothesis:
-  - Uses continuous real 2-year Chile 2016-2017 trajectory (~20,000 cells x 731 days)
+  - Uses continuous real 2-year Chile 2016-2017 trajectory (39,702 active cells x 731 days)
     as exact sequential ground truth.
   - Evaluates parallel temporal block splitting at 2017-01-01 (assessing the entire 2017
     year AND the Jan-Mar 2017 megafire season) with overlapping warm-up halos

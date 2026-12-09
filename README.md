@@ -20,7 +20,7 @@
 ## 📁 Estructura del Repositorio
 
 ```text
-/home/edu/Documentos/proyecto_big_data/
+proyecto_big_data/
 ├── README.md                                    # Portada y guía de ejecución
 ├── PROYECTO_CONTEXTO_COMPLETO.md                # Memoria histórica y diseño conceptual
 ├── docker-compose.yml                           # Clúster Spark / Dask (perfiles exclusivos) + MinIO S3
@@ -56,26 +56,37 @@
 
 ## 🚀 Reproducción Rápida
 
-### 1. Compilar todos los documentos LaTeX (incluyendo `Paper_Final/paper_final.pdf`)
+### 1. Compilar los documentos LaTeX
 ```bash
+# Solo el Paper Final (recomendado para no reescribir PDFs previos)
+./compile_all.sh --paper-only
+
+# O todos los documentos del proyecto (Hitos 1, 2 y 6)
 ./compile_all.sh
 ```
 
-### 2. Re-ejecutar el clúster, tests y benchmarks (ajustado a 6C/12T y 14 GiB RAM)
+### 2. Re-ejecutar desde cero el clúster, ingesta, tests, benchmarks y figuras (ajustado a 6C/12T y 14 GiB RAM)
+> **Nota de reproducibilidad:** `data/` (datos climáticos crudos/procesados, ~2.3 GB) y los snapshots intermedios `results/metrics/*.parquet` están excluidos de Git vía `.gitignore`. El paso `ingest` los descarga automáticamente sin requerir API Keys, y `pipeline` regenera todos los snapshots necesarios para las figuras.
+
 ```bash
-# Construir imágenes (si no están en caché)
+# 1. Construir imágenes Docker reproducibles (Spark 3.5.10 + Sedona 1.7 y Dask 2024.11)
 ./scripts/cluster_ctrl.sh build
 
-# Ejecutar pruebas físicas unitarias (6 tests)
+# 2. Ejecutar pruebas físicas unitarias (6 tests pytest)
 python3 src/benchmarks/orchestrate_all.py test
 
-# Ejecutar pipeline completo o barridos de escalabilidad
+# 3. Descargar datos reales públicos (CR2MET HTTP 206, ARCO-ERA5, CMIP6, FIRMS VIIRS)
+python3 src/benchmarks/orchestrate_all.py ingest
+
+# 4. Ejecutar el pipeline de 4 etapas (Fusión S2, Corner-Turn, Zero-Shuffle Scan, Streaming + Sedona)
 python3 src/benchmarks/orchestrate_all.py pipeline
+
+# 5. Ejecutar suite de benchmarks (tiers S1-S3, B0/B1/Halo, barridos Spark y Dask N=1..8, consolidación)
 python3 src/benchmarks/orchestrate_all.py tiers b01_halo spark_sweep dask_sweep consolidate
 
-# Regenerar las 8 figuras IEEE y results/dashboard.html
-docker exec fwi-dask-client python3 -m viz.generate_figures_and_dashboard
+# 6. Regenerar las 8 figuras vectoriales IEEE y results/dashboard.html
+python3 src/benchmarks/orchestrate_all.py viz
 
-# Detener contenedores al finalizar
+# 7. Detener todos los contenedores al finalizar
 ./scripts/cluster_ctrl.sh down
 ```

@@ -4,7 +4,7 @@ Single-Node Baselines:
   - B1-1T: Optimized Single-Thread Vectorized NumPy + Numba JIT C-Kernel (McSherry 2015 COST reference)
   - B1-6T: Optimized Multi-Thread (6 physical cores) Numba JIT Ceiling
 
-Evaluated across Tiers S1 (14.6M), S2 (73.1M), and S3 (190.1M cell-days),
+Evaluated across Tiers S1_2yr (29.0M), S2_6yr (87.1M), and S3_14yr (203.2M cell-days),
 measuring both:
   1. End-to-End (S3 MinIO read + Numba scan + output serialization)
   2. Pure In-Memory Compute Kernel time (showing the compute vs. I/O boundary)

@@ -1,12 +1,12 @@
 """
 Generate controlled, physically grounded spatio-temporal scaling tiers in MinIO
-from the real fused 2016-2017 Chilean climate dataset (~20,000 cells x 731 days)
+from the real fused 2016-2017 Chilean climate dataset (39,702 active cells x 731 days)
 for COST (McSherry 2015), Strong Scaling (N=1..8), and out-of-core benchmarking.
 
 Tiers (written symmetrically as Spatial-First Parquet ZSTD AND Spatial-Chunked Zarr):
-  - S1 (Real 2-yr Chile):        ~20k cells x   731 days (~14.6M cell-days)
-  - S2 (10-yr Chile equiv., 5x): ~20k cells x 3,655 days (~73.1M cell-days)
-  - S3 (26-yr / Multi-GCM, 13x): ~20k cells x 9,503 days (~190.1M cell-days, >6 GB raw f64)
+  - S1_2yr  (Real 2-yr Chile, 1x):    39,702 cells x   731 days (29.0M cell-days,  1.86 GB raw f64)
+  - S2_6yr  (6-yr equiv., 3x):        39,702 cells x 2,193 days (87.1M cell-days,  5.57 GB raw f64)
+  - S3_14yr (14-yr / Multi-GCM, 7x):  39,702 cells x 5,117 days (203.2M cell-days, 13.00 GB raw f64)
 
 Note: Temporary MinIO prefix `bench_tiers/` is purged automatically after benchmarks complete
 to satisfy the compact 4-6 GiB final disk footprint policy.

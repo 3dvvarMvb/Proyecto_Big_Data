@@ -3,7 +3,7 @@ Stage 1: Multi-Source Distributed Ingestion, Bilinear Spatial Fusion, Diurnal S2
 Temperature Bias Adjustment, and Uber H3 (Res 6) Indexing.
 
 Fuses:
-  - CR2MET v2.5 (0.05 deg daily pr, tmin, tmax; 1960-2021) -> exact Chilean land mask (~20k cells)
+  - CR2MET v2.5 (0.05 deg daily pr, tmin, tmax; 1960-2021) -> exact Chilean land mask (39,702 cells)
   - ARCO-ERA5 (0.25 deg hourly/noon t2m, d2m, u10, v10, tp; 2016-2017, 2020-2021, 2022-2023)
   - NASA NEX-GDDP-CMIP6 (0.25 deg ACCESS-CM2 SSP5-8.5; 2023 & 2050)
 

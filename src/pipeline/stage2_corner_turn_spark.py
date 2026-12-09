@@ -89,7 +89,7 @@ def run_corner_turn_for_window(spark, tag: str, num_buckets: int = 16) -> Dict[s
 
 def benchmark_storage_formats(spark, tag: str = "2016_2017", num_buckets: int = 16) -> Dict[str, object]:
     """
-    Compare disk footprint and read latency on the exact same real 2016-2017 Chile dataset (~14.6M rows):
+    Compare disk footprint and read latency on the exact same real 2016-2017 Chile dataset (29.02M rows):
       1. Parquet ZSTD (Spatial-First)
       2. Parquet Snappy (Spatial-First)
       3. CSV (Flat uncompressed)

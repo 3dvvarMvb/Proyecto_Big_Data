@@ -235,6 +235,18 @@ def main():
     if want("consolidate"):
         compute_consolidated_tables()
 
+    if want("viz"):
+        run_cmd([
+            "docker", "run", "--rm",
+            "-e", "PYTHONPATH=/workspace/src",
+            "-e", "MPLCONFIGDIR=/tmp/matplotlib",
+            "-v", f"{PROJECT_ROOT}/src:/workspace/src:ro",
+            "-v", f"{PROJECT_ROOT}/data:/workspace/data:ro",
+            "-v", f"{PROJECT_ROOT}/results:/workspace/results",
+            "fwi-dask:3.12",
+            "python3", "-m", "viz.generate_figures_and_dashboard",
+        ])
+
     print(f"\n[ORCH] Finished requested steps {sorted(step_filter)} in {time.perf_counter() - t0:.1f}s.")
 
 

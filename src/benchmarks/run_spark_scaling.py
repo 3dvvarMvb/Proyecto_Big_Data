@@ -2,7 +2,7 @@
 Benchmark Proposed Architecture S: Spatial-First Apache Spark + Parquet (ZSTD) + Arrow-Numba
 Zero-Shuffle Stateful Scan across N in {1, 2, 4, 6, 8} workers (1.0 vCPU, 1024 MiB RAM each).
 
-Evaluates Tiers S1 (14.6M), S2 (73.1M), and S3 (190.1M cell-days), recording:
+Evaluates Tiers S1_2yr (29.0M), S2_6yr (87.1M), and S3_14yr (203.2M cell-days), recording:
   - End-to-End wall time (median & std across 3 timed runs)
   - Spark REST API Stage Metrics (ShuffleRead/Write == 0, Ousterhout breakdown, Disk/Mem Spill)
   - Host Swap delta verification

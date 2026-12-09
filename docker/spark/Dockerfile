@@ -28,6 +28,7 @@ RUN pip3 install --no-cache-dir \
     "netCDF4==1.7.2" \
     "h5netcdf==1.4.1" \
     "zarr==2.18.3" \
+    "numcodecs==0.13.1" \
     "scipy>=1.13,<1.16" \
     "scikit-learn>=1.5,<1.7" \
     "boto3==1.35.36" \

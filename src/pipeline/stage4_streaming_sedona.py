@@ -4,7 +4,7 @@ and Distributed Geospatial Validation (Apache Sedona Spatial Join + ROC-AUC agai
 
 Part A - Operational Incremental Streaming:
   - Loads terminal Markovian state checkpoint S_{c,T} from Dec 31, 2016 (s3a://fwi-lake/outputs/checkpoints/).
-  - Replays 30 operational daily micro-batches (Jan 1-30, 2017 "Tormenta de Fuego", ~20k cells/day)
+  - Replays 30 operational daily micro-batches (Jan 1-30, 2017 "Tormenta de Fuego", 39,702 cells/day)
     into a Structured Streaming source simulating daily DMC telemetry ingestion.
   - Uses `groupBy("cell_id").applyInPandasWithState(...)` to maintain per-cell (ffmc, dmc, dc)
     state across micro-batches, measuring per-batch trigger latency (p50, p95, p99), throughput,

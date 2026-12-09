@@ -21,6 +21,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+from matplotlib.ticker import FuncFormatter
 import numpy as np
 import pandas as pd
 
@@ -92,13 +93,13 @@ def plot_fig1_strong_scaling(cons: dict):
             sub_d["workers"], sub_d["speedup"], "s" + style, color=ORANGE, linewidth=1.4, markersize=4.2, label=f"Dask (B2) — {lbl}"
         )
 
-    # Ideal linear and Amdahl's Law reference for S3
+    # Ideal linear and Amdahl's Law reference for Spark S3
     axes[1].plot(ns, ns, ":", color=SLATE, linewidth=1.1, label="Ideal Linear Speedup")
     s_amdahl = cons["amdahl_fits"].get("S3_14yr", {}).get("spark_serial_fraction_s", 0.12)
     n_smooth = np.linspace(1, 8, 80)
     axes[1].plot(
         n_smooth, 1.0 / (s_amdahl + (1.0 - s_amdahl) / n_smooth),
-        "-.", color=TEAL, linewidth=1.3, label=f"Amdahl Fit (s={s_amdahl:.2f})"
+        "-.", color=TEAL, linewidth=1.3, label=f"Amdahl (Spark S3, s={s_amdahl:.2f})"
     )
 
     for ax in axes:
@@ -135,36 +136,38 @@ def plot_fig2_cost_crossover(cons: dict, b01: dict):
     b2_best = [cons["cost_summary"][t]["dask_best_sec"] for t in tiers]
     s_best = [cons["cost_summary"][t]["spark_best_sec"] for t in tiers]
 
-    axes[0].bar(x - 2 * w, b0_t, w, color=SLATE, label="$B_0$: Pure Python")
-    axes[0].bar(x - 1 * w, b1_1t, w, color=GOLD, label="$B_1$-1T: Numba 1-Core")
-    axes[0].bar(x + 0 * w, b1_6t, w, color=TEAL, label="$B_1$-6T: Numba 6-Core")
+    axes[0].bar(x - 2 * w, b0_t, w, color=SLATE, label="$B_0$: Python (compute)")
+    axes[0].bar(x - 1 * w, b1_1t, w, color=GOLD, label="$B_1$-1T: Numba 1C (Pq)")
+    axes[0].bar(x + 0 * w, b1_6t, w, color=TEAL, label="$B_1$-6T: Numba 6C (Pq)")
     axes[0].bar(x + 1 * w, b2_best, w, color=ORANGE, label="$B_2$: Dask/Zarr (Best $N$)")
     axes[0].bar(x + 2 * w, s_best, w, color=NAVY, label="$S$: Spark/Parquet (Best $N$)")
     axes[0].set_yscale("log")
-    axes[0].set_ylim(3.0, 3500.0)
+    axes[0].set_ylim(3.0, 9500.0)
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(tier_labels)
-    axes[0].set_ylabel("End-to-End Runtime [s] (log scale)")
+    axes[0].set_ylabel("Runtime [s] (log scale)")
     axes[0].set_title("(a) Four-Tier Baseline Comparison")
-    axes[0].legend(loc="upper left", ncol=2, frameon=True, framealpha=0.92, fontsize=6.1, columnspacing=0.8)
+    axes[0].legend(loc="upper left", ncol=2, frameon=True, framealpha=0.94, fontsize=5.8, columnspacing=0.6)
 
-    # Panel (b): COST crossover for S3 (190M cell-days) showing exact N where Spark & Dask beat B1-1T
+    # Panel (b): COST crossover for S3 (203.2M cell-days) with ±1σ error bars
     df = pd.DataFrame(cons["scaling_rows"])
     ns = [1, 2, 4, 6, 8]
     s3_s = df[(df["tier"] == "S3_14yr") & (df["engine"] == "Spark_S")].sort_values("workers")
     s3_d = df[(df["tier"] == "S3_14yr") & (df["engine"] == "Dask_B2")].sort_values("workers")
     b1_1t_s3 = cons["cost_summary"]["S3_14yr"]["b1_1t_e2e_sec"]
+    b1_1t_std = b01["b1_1t"]["S3_14yr"]["e2e_std_sec"]
     b1_6t_s3 = cons["cost_summary"]["S3_14yr"]["b1_6t_e2e_sec"]
 
-    axes[1].plot(s3_s["workers"], s3_s["median_sec"], "o-", color=NAVY, linewidth=1.8, markersize=5, label="$S$: Spark Spatial-First")
-    axes[1].plot(s3_d["workers"], s3_d["median_sec"], "s-", color=ORANGE, linewidth=1.6, markersize=4.5, label="$B_2$: Dask + Zarr")
-    axes[1].axhline(b1_1t_s3, color=CRIMSON, linestyle="--", linewidth=1.4, label=f"$B_1$-1T Single-Thread ({b1_1t_s3:.1f}s)")
-    axes[1].axhline(b1_6t_s3, color=TEAL, linestyle=":", linewidth=1.4, label=f"$B_1$-6T Streaming Node ({b1_6t_s3:.1f}s)")
+    axes[1].errorbar(s3_s["workers"], s3_s["median_sec"], yerr=s3_s["std_sec"], fmt="o-", color=NAVY, capsize=2.5, linewidth=1.8, markersize=4.8, label="$S$: Spark/Parquet")
+    axes[1].errorbar(s3_d["workers"], s3_d["median_sec"], yerr=s3_d["std_sec"], fmt="s-", color=ORANGE, capsize=2.5, linewidth=1.6, markersize=4.4, label="$B_2$: Dask/Zarr")
+    axes[1].axhspan(b1_1t_s3 - b1_1t_std, b1_1t_s3 + b1_1t_std, color=CRIMSON, alpha=0.12)
+    axes[1].axhline(b1_1t_s3, color=CRIMSON, linestyle="--", linewidth=1.3, label=f"$B_1$-1T Parquet ({b1_1t_s3:.1f}±{b1_1t_std:.1f}s)")
+    axes[1].axhline(b1_6t_s3, color=TEAL, linestyle=":", linewidth=1.4, label=f"$B_1$-6T Parquet ({b1_6t_s3:.1f}s)")
     axes[1].set_xticks(ns)
     axes[1].set_xlabel("Cluster Workers $N$ (1 vCPU, 1 GiB each)")
-    axes[1].set_ylabel("S3 (203M cell-days) Runtime [s]")
-    axes[1].set_title("(b) McSherry COST Analysis on Tier S3")
-    axes[1].legend(loc="upper right", frameon=True, framealpha=0.9, fontsize=6.6)
+    axes[1].set_ylabel("S3 (203.2M cell-days) Runtime [s]")
+    axes[1].set_title("(b) McSherry COST Analysis on Tier S3 (±1σ)")
+    axes[1].legend(loc="upper right", frameon=True, framealpha=0.92, fontsize=6.3)
 
     fig.tight_layout()
     _save(fig, "fig2_cost_crossover")
@@ -231,31 +234,33 @@ def plot_fig3_ousterhout_breakdown(stage3: dict):
 def plot_fig4_storage_shuffle(stage2: dict):
     fmts = stage2["storage_benchmark"]["formats"]
     order = [
-        ("csv_uncompressed", "CSV\n(Flat)"),
-        ("netcdf4_time_major", "NetCDF-4\n(Time-Maj.)"),
-        ("zarr_blosc_spatial", "Zarr\n(Blosc)"),
-        ("parquet_snappy", "Parquet\n(Snappy)"),
-        ("parquet_zstd", "Parquet\n(ZSTD)"),
+        ("csv_uncompressed", "CSV\n14 cols\n(Spark S3)"),
+        ("netcdf4_time_major", "NetCDF-4\n4 vars\n(Local 1T)"),
+        ("zarr_blosc_spatial", "Zarr\n4 vars\n(Py S3 1T)"),
+        ("parquet_snappy", "Pq. Snappy\n14 cols\n(Spark S3)"),
+        ("parquet_zstd", "Pq. ZSTD\n14 cols\n(Spark S3)"),
     ]
     labels = [lbl for _, lbl in order]
     sizes = [fmts[k]["size_mb"] for k, _ in order]
     reads = [fmts[k]["full_read_sec"] for k, _ in order]
     colors = [SLATE, PURPLE, ORANGE, TEAL, NAVY]
 
-    fig, axes = plt.subplots(1, 2, figsize=(7.16, 2.65))
-    b1 = axes[0].bar(labels, sizes, color=colors, width=0.58)
+    fig, axes = plt.subplots(1, 2, figsize=(7.16, 2.85))
+    b1 = axes[0].bar(labels, sizes, color=colors, width=0.56)
     axes[0].set_ylabel("Storage Size on MinIO/Disk [MB]")
-    axes[0].set_title("(a) Storage Footprint (29.0M Cell-Days)")
-    axes[0].tick_params(axis="x", labelsize=7.2)
+    axes[0].set_title("(a) Footprint (29.0M cd; Schema Noted)")
+    axes[0].set_ylim(0, max(sizes) * 1.14)
+    axes[0].tick_params(axis="x", labelsize=6.5)
     for bar, v in zip(b1, sizes):
-        axes[0].text(bar.get_x() + bar.get_width() / 2, v + max(sizes) * 0.02, f"{v:.0f}", ha="center", va="bottom", fontsize=7.3, fontweight="bold")
+        axes[0].text(bar.get_x() + bar.get_width() / 2, v + max(sizes) * 0.02, f"{v:.0f}", ha="center", va="bottom", fontsize=7.2, fontweight="bold")
 
-    b2 = axes[1].bar(labels, reads, color=colors, width=0.58)
+    b2 = axes[1].bar(labels, reads, color=colors, width=0.56)
     axes[1].set_ylabel("Full-Dataset Read Latency [s]")
-    axes[1].set_title("(b) Analytical Scan Read Latency")
-    axes[1].tick_params(axis="x", labelsize=7.2)
+    axes[1].set_title("(b) Scan Latency (Reader Noted)")
+    axes[1].set_ylim(0, max(reads) * 1.14)
+    axes[1].tick_params(axis="x", labelsize=6.5)
     for bar, v in zip(b2, reads):
-        axes[1].text(bar.get_x() + bar.get_width() / 2, v + max(reads) * 0.02, f"{v:.2f}s", ha="center", va="bottom", fontsize=7.3, fontweight="bold")
+        axes[1].text(bar.get_x() + bar.get_width() / 2, v + max(reads) * 0.02, f"{v:.2f}s", ha="center", va="bottom", fontsize=7.2, fontweight="bold")
 
     # Annotate pruned predicate pushdown latency for Parquet ZSTD
     pruned = fmts["parquet_zstd"].get("pruned_predicate_read_sec")
@@ -283,37 +288,38 @@ def plot_fig5_halo_convergence(halo: dict):
 
     # Panel (a): Mean relative error across FFMC, DMC, DC, FWI (log scale)
     for var, lbl, col, mk in [
-        ("ffmc", "FFMC ($\\tau \\approx 16$ h)", TEAL, "^"),
+        ("ffmc", "FFMC ($\\tau \\approx 16$ h; 0% @ $10^{-5}$)", TEAL, "^"),
         ("dmc", "DMC ($\\tau \\approx 12$ d)", ORANGE, "s"),
         ("dc", "DC ($\\tau \\approx 52$ d)", CRIMSON, "o"),
-        ("fwi", "Composite FWI", NAVY, "D"),
+        ("fwi", "Composite FWI (Full Yr)", NAVY, "D"),
     ]:
         errs = [max(r["full_year_2017"][var]["mean_rel_err_pct"], 1e-5) for r in recs]
-        axes[0].plot(hs, errs, marker=mk, color=col, linewidth=1.5, markersize=4.2, label=lbl)
+        axes[0].plot(hs, errs, marker=mk, color=col, linewidth=1.5, markersize=4.0, label=lbl)
 
     axes[0].axhline(0.1, color="black", linestyle="--", linewidth=1.1, label="0.1% Accuracy Target")
     axes[0].axvspan(90, 180, color=GOLD, alpha=0.14, label="Proposed 90–180 d Halo")
     axes[0].set_yscale("log")
+    axes[0].set_ylim(5e-6, 45.0)
     axes[0].set_xlabel("Warm-Up Halo Duration $H$ [days]")
     axes[0].set_ylabel("Mean Relative Error [%] (log)")
     axes[0].set_title("(a) Moisture Code & FWI Convergence (2017)")
-    axes[0].legend(loc="lower left", frameon=True, framealpha=0.92, fontsize=6.5, bbox_to_anchor=(0.06, 0.14))
+    axes[0].legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.1, bbox_to_anchor=(0.05, 0.14))
 
-    # Panel (b): Climate-zone sensitivity of DC error (Arid North vs Fire Belt vs Humid South)
+    # Panel (b): Climate-zone sensitivity of DC error (corrected cardinal latitude inequalities!)
     z_arid = [max(r["dc_mean_rel_err_by_zone_pct"]["arid_north_gt_30S"], 1e-4) for r in recs]
     z_fire = [max(r["dc_mean_rel_err_by_zone_pct"]["central_fire_belt_30S_40S"], 1e-4) for r in recs]
     z_south = [max(r["dc_mean_rel_err_by_zone_pct"]["humid_south_lt_40S"], 1e-4) for r in recs]
 
-    axes[1].plot(hs, z_arid, "o-", color=CRIMSON, linewidth=1.5, markersize=4.2, label="Arid North ($>30^\\circ$S)")
-    axes[1].plot(hs, z_fire, "s-", color=NAVY, linewidth=1.7, markersize=4.5, label="Central Fire Belt ($30^\\circ$–$40^\\circ$S)")
-    axes[1].plot(hs, z_south, "^-", color=TEAL, linewidth=1.5, markersize=4.2, label="Humid South ($<40^\\circ$S)")
+    axes[1].plot(hs, z_arid, "o-", color=CRIMSON, linewidth=1.5, markersize=4.2, label="Arid North ($<30^\\circ$S)")
+    axes[1].plot(hs, z_fire, "s-", color=NAVY, linewidth=1.7, markersize=4.5, label="Fire Belt ($30^\\circ$–$40^\\circ$S)")
+    axes[1].plot(hs, z_south, "^-", color=TEAL, linewidth=1.5, markersize=4.2, label="Humid South ($>40^\\circ$S)")
     axes[1].axhline(0.1, color="black", linestyle="--", linewidth=1.1, label="0.1% Bound")
     axes[1].set_yscale("log")
-    axes[1].set_ylim(0.07, 65.0)
+    axes[1].set_ylim(0.025, 75.0)
     axes[1].set_xlabel("Warm-Up Halo Duration $H$ [days]")
     axes[1].set_ylabel("DC Mean Relative Error [%] (log)")
     axes[1].set_title("(b) Zonal Drought-Code Memory Decay")
-    axes[1].legend(loc="lower left", frameon=True, framealpha=0.92, fontsize=6.6, bbox_to_anchor=(0.02, 0.12))
+    axes[1].legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=5.9, ncol=2, columnspacing=0.8, bbox_to_anchor=(0.01, 0.01))
 
     fig.tight_layout()
     _save(fig, "fig5_halo_convergence")
@@ -332,41 +338,50 @@ def plot_fig6_chile_fwi_maps():
     cmap = plt.cm.inferno_r
     norm = mcolors.Normalize(vmin=0, vmax=75)
 
+    lon_fmt = FuncFormatter(lambda v, _: f"{abs(v):.0f}°W")
+    lat_fmt = FuncFormatter(lambda v, _: f"{abs(v):.0f}°S")
+
     # Panel (a): Jan 26, 2017 Central-South Chile ("Tormenta de Fuego")
     s17_z = snap17[(snap17["lat"] <= -31.5) & (snap17["lat"] >= -41.5)]
     sc1 = axes[0].scatter(s17_z["lon"], s17_z["lat"], c=s17_z["fwi"], cmap=cmap, norm=norm, s=2.2, marker="s", linewidths=0)
     f17_z = f17_day[(f17_day["latitude"] <= -31.5) & (f17_day["latitude"] >= -41.5)]
-    axes[0].scatter(f17_z["longitude"], f17_z["latitude"], c="#00E5FF", s=3.5, alpha=0.65, edgecolors="none", label="VIIRS Active Fires")
-    axes[0].set_title("(a) Jan 26, 2017\n'Tormenta de Fuego'")
-    axes[0].set_xlabel("Longitude [$^\\circ$W]")
-    axes[0].set_ylabel("Latitude [$^\\circ$S]")
+    axes[0].scatter(f17_z["longitude"], f17_z["latitude"], c="#00E5FF", s=3.5, alpha=0.65, edgecolors="none", label="VIIRS (Jan 24–28)")
+    axes[0].set_title("(a) Jan 26, 2017 FWI\n'Tormenta de Fuego'")
+    axes[0].set_xlabel("Longitude")
+    axes[0].set_ylabel("Latitude")
     axes[0].set_xlim(-74.5, -69.5)
     axes[0].set_ylim(-41.5, -31.5)
-    axes[0].legend(loc="lower right", fontsize=6.6, markerscale=1.8)
+    axes[0].xaxis.set_major_formatter(lon_fmt)
+    axes[0].yaxis.set_major_formatter(lat_fmt)
+    axes[0].legend(loc="lower right", fontsize=6.4, markerscale=1.8)
 
     # Panel (b): Feb 3, 2023 Central-South Chile (Biobio / Nuble / Araucania)
     s23_z = snap23[(snap23["lat"] <= -31.5) & (snap23["lat"] >= -41.5)]
     axes[1].scatter(s23_z["lon"], s23_z["lat"], c=s23_z["fwi"], cmap=cmap, norm=norm, s=2.2, marker="s", linewidths=0)
     f23_z = f23_day[(f23_day["latitude"] <= -31.5) & (f23_day["latitude"] >= -41.5)]
-    axes[1].scatter(f23_z["longitude"], f23_z["latitude"], c="#00E5FF", s=3.5, alpha=0.65, edgecolors="none", label="VIIRS Active Fires")
-    axes[1].set_title("(b) Feb 3, 2023\nBiobío–Araucanía Peak")
-    axes[1].set_xlabel("Longitude [$^\\circ$W]")
+    axes[1].scatter(f23_z["longitude"], f23_z["latitude"], c="#00E5FF", s=3.5, alpha=0.65, edgecolors="none", label="VIIRS (Feb 2–5)")
+    axes[1].set_title("(b) Feb 3, 2023 FWI\nBiobío–Araucanía Peak")
+    axes[1].set_xlabel("Longitude")
     axes[1].set_xlim(-74.5, -69.5)
     axes[1].set_ylim(-41.5, -31.5)
-    axes[1].legend(loc="lower right", fontsize=6.6, markerscale=1.8)
+    axes[1].xaxis.set_major_formatter(lon_fmt)
+    axes[1].yaxis.set_major_formatter(lat_fmt)
+    axes[1].legend(loc="lower right", fontsize=6.4, markerscale=1.8)
 
     # Panel (c): Diurnal S2 vs Raw ERA5 FWI Differential (Jan 26, 2017)
     diff = s17_z["fwi"] - s17_z["fwi_raw"]
     div_norm = mcolors.TwoSlopeNorm(vmin=-15, vcenter=0, vmax=25)
     sc3 = axes[2].scatter(s17_z["lon"], s17_z["lat"], c=diff, cmap="RdBu_r", norm=div_norm, s=2.2, marker="s", linewidths=0)
-    axes[2].set_title("(c) $\\Delta$FWI ($S_2 - \\mathrm{ERA5}_{\\mathrm{raw}}$)\nOrographic Bias Gain")
-    axes[2].set_xlabel("Longitude [$^\\circ$W]")
+    axes[2].set_title("(c) Jan 26, 2017 $\\Delta$FWI\n($S_2 - \\mathrm{ERA5}_{\\mathrm{raw}}$)")
+    axes[2].set_xlabel("Longitude")
     axes[2].set_xlim(-74.5, -69.5)
     axes[2].set_ylim(-41.5, -31.5)
+    axes[2].xaxis.set_major_formatter(lon_fmt)
+    axes[2].yaxis.set_major_formatter(lat_fmt)
 
-    cbar1 = fig.colorbar(sc1, ax=axes[:2], orientation="horizontal", fraction=0.055, pad=0.14, aspect=35)
+    cbar1 = fig.colorbar(sc1, ax=axes[:2], orientation="horizontal", fraction=0.055, pad=0.14, aspect=35, extend="max")
     cbar1.set_label("Canadian Fire Weather Index (FWI)  [Extreme > 50]")
-    cbar2 = fig.colorbar(sc3, ax=axes[2], orientation="horizontal", fraction=0.055, pad=0.14, aspect=16)
+    cbar2 = fig.colorbar(sc3, ax=axes[2], orientation="horizontal", fraction=0.055, pad=0.14, aspect=16, extend="both")
     cbar2.set_label("$\\Delta$FWI ($S_2$ Correction)")
 
     _save(fig, "fig6_chile_fwi_maps")
@@ -374,44 +389,64 @@ def plot_fig6_chile_fwi_maps():
 
 def plot_fig7_roc_auc_validation(stage4: dict, stage3: dict):
     val = stage4["sedona_roc_auc"]
-    cmip = stage3["snapshots_and_cmip6"]["cmip6_summer_central_south"]
 
-    fig, axes = plt.subplots(1, 3, figsize=(7.16, 2.65))
+    fig, axes = plt.subplots(1, 3, figsize=(7.16, 2.75))
 
     for ax, yr in [(axes[0], "2017"), (axes[1], "2023")]:
         v = val[yr]
         ax.plot(v["roc_curve_s2"]["fpr"], v["roc_curve_s2"]["tpr"], color=NAVY, lw=1.7,
-                label=f"$S_2$ Daily (AUC={v['roc_auc_s2_daily']:.3f})")
+                label=f"$S_2$ Daily 90d ({v['roc_auc_s2_daily']:.3f})")
         ax.plot(v["roc_curve_raw"]["fpr"], v["roc_curve_raw"]["tpr"], color=ORANGE, lw=1.4, linestyle="--",
-                label=f"Raw ERA5 (AUC={v['roc_auc_raw_era5_daily']:.3f})")
-        ax.plot(v["roc_curve_hourly"]["fpr"], v["roc_curve_hourly"]["tpr"], color=CRIMSON, lw=1.4, linestyle="-.",
-                label=f"FWI2025 Peak (AUC={v['roc_auc_hourly_fwi2025_peak']:.3f})")
+                label=f"Raw ERA5 90d ({v['roc_auc_raw_era5_daily']:.3f})")
+        ax.plot(v["roc_curve_hourly"]["fpr"], v["roc_curve_hourly"]["tpr"], color=CRIMSON, lw=1.5, linestyle="-.",
+                label=f"H-FWI 15d ({v['roc_auc_hourly_fwi2025_peak']:.3f})")
+        # Explicitly document the apples-to-apples 15-day daily baseline AUC in the legend box
+        ax.plot([], [], " ", label=f"  [Daily 15d: {v['roc_auc_daily_on_hourly_window']:.3f}]")
         ax.plot([0, 1], [0, 1], ":", color=SLATE, lw=0.9)
         ax.set_xlabel("False Positive Rate")
         ax.set_ylabel("True Positive Rate")
-        ax.set_title(f"({'a' if yr=='2017' else 'b'}) Sedona ROC — {yr} Fires")
-        ax.legend(loc="lower right", frameon=True, framealpha=0.9, fontsize=6.4)
+        ax.set_title(f"({'a' if yr=='2017' else 'b'}) Sedona ROC ({yr})")
+        ax.legend(loc="lower right", frameon=True, framealpha=0.93, fontsize=5.8, handlelength=1.8)
 
-    # Panel (c): Full-year National CMIP6 ACCESS-CM2 SSP5-8.5 2023 vs 2050 FWI Shift
+    # Panel (c): Illustrative single-year CMIP6 run with SEPARATED Y-AXES (FWI vs k cell-days)
     c23 = stage3["spatial_first_scans"]["cmip6_2023"]
     c50 = stage3["spatial_first_scans"]["cmip6_2050"]
-    metrics_lbl = ["Mean\nFWI", "p95\nFWI", "Max\nFWI", "Extreme\n(>50, k cd)"]
-    v23_arr = [c23["mean_fwi"], c23["p95_fwi"], c23["max_fwi"], c23["extreme_cell_days_gt50"] / 1000.0]
-    v50_arr = [c50["mean_fwi"], c50["p95_fwi"], c50["max_fwi"], c50["extreme_cell_days_gt50"] / 1000.0]
-    xc = np.arange(len(metrics_lbl))
+    fwi_lbl = ["Mean\nFWI", "p95\nFWI", "Max\nFWI", "Extreme\n(>50)"]
+    fwi_23 = [c23["mean_fwi"], c23["p95_fwi"], c23["max_fwi"]]
+    fwi_50 = [c50["mean_fwi"], c50["p95_fwi"], c50["max_fwi"]]
+    ext_23 = c23["extreme_cell_days_gt50"] / 1000.0
+    ext_50 = c50["extreme_cell_days_gt50"] / 1000.0
+
+    ax_l = axes[2]
+    xc_l = np.arange(3)
     bw = 0.36
-    b23 = axes[2].bar(xc - bw / 2, v23_arr, bw, color=TEAL, label="2023 Baseline")
-    b50 = axes[2].bar(xc + bw / 2, v50_arr, bw, color=CRIMSON, label="2050 SSP5-8.5")
-    axes[2].set_xticks(xc)
-    axes[2].set_xticklabels(metrics_lbl, fontsize=7.0)
-    axes[2].set_ylabel("FWI / k Cell-Days")
-    axes[2].set_ylim(0, max(v50_arr) * 1.18)
-    axes[2].set_title("(c) CMIP6 2023 → 2050 Shift")
-    axes[2].legend(loc="upper left", frameon=True, framealpha=0.92, fontsize=6.4)
-    for bar, val in zip(b23, v23_arr):
-        axes[2].text(bar.get_x() + bar.get_width() / 2, val + 2.0, f"{val:.1f}", ha="center", va="bottom", fontsize=6.2, color=TEAL, fontweight="bold")
-    for bar, val in zip(b50, v50_arr):
-        axes[2].text(bar.get_x() + bar.get_width() / 2, val + 2.0, f"{val:.1f}", ha="center", va="bottom", fontsize=6.2, color=CRIMSON, fontweight="bold")
+    b23 = ax_l.bar(xc_l - bw / 2, fwi_23, bw, color=TEAL, label="2023 (1-yr cold)")
+    b50 = ax_l.bar(xc_l + bw / 2, fwi_50, bw, color=CRIMSON, label="2050 SSP5-8.5")
+    ax_l.set_ylabel("FWI Index", color=NAVY)
+    ax_l.tick_params(axis="y", labelcolor=NAVY)
+    ax_l.set_ylim(0, 134.0)
+    ax_l.axvline(2.5, color=SLATE, linestyle=":", lw=1.0, alpha=0.8)
+
+    for bar, val_n in zip(b23, fwi_23):
+        ax_l.text(bar.get_x() + bar.get_width() / 2 - 0.05, val_n + 2.2, f"{val_n:.1f}", ha="center", va="bottom", fontsize=5.6, color=TEAL, fontweight="bold")
+    for bar, val_n in zip(b50, fwi_50):
+        ax_l.text(bar.get_x() + bar.get_width() / 2 + 0.05, val_n + 2.2, f"{val_n:.1f}", ha="center", va="bottom", fontsize=5.6, color=CRIMSON, fontweight="bold")
+
+    ax_r = ax_l.twinx()
+    ax_r.spines["top"].set_visible(False)
+    ax_r.grid(False)
+    br23 = ax_r.bar(3 - bw / 2, ext_23, bw, color=TEAL, alpha=0.78, hatch="//", edgecolor="white")
+    br50 = ax_r.bar(3 + bw / 2, ext_50, bw, color=CRIMSON, alpha=0.82, hatch="//", edgecolor="white")
+    ax_r.set_ylabel("FWI > 50 [×10³ cd]", color=CRIMSON)
+    ax_r.tick_params(axis="y", labelcolor=CRIMSON)
+    ax_r.set_ylim(0, 205.0)
+    ax_r.text(3 - bw / 2 - 0.03, ext_23 + 3.5, f"{ext_23:.1f}k", ha="center", va="bottom", fontsize=5.6, color=TEAL, fontweight="bold")
+    ax_r.text(3 + bw / 2 + 0.03, ext_50 + 3.5, f"{ext_50:.1f}k", ha="center", va="bottom", fontsize=5.6, color=CRIMSON, fontweight="bold")
+
+    ax_l.set_xticks(np.arange(4))
+    ax_l.set_xticklabels(fwi_lbl, fontsize=6.7)
+    ax_l.set_title("(c) Illustrative 1-yr CMIP6")
+    ax_l.legend(loc="upper left", frameon=True, framealpha=0.92, fontsize=5.9)
 
     fig.tight_layout()
     _save(fig, "fig7_roc_auc_validation")
@@ -437,10 +472,10 @@ def plot_fig8_streaming_latency(stage4: dict):
 
     axes[1].bar(days, thrs, color=TEAL, alpha=0.85, width=0.72)
     axes[1].axhline(st["steady_mean_throughput_cells_per_sec"] / 1000.0, color=NAVY, linestyle="--", lw=1.3,
-                    label=f"Mean: {st['steady_mean_throughput_cells_per_sec']/1000:.1f}k cells/s")
+                    label=f"Mean: {st['steady_mean_throughput_cells_per_sec']/1000:.2f}k cells/s")
     axes[1].set_xlabel("Operational Replay Day (Jan 2017)")
     axes[1].set_ylabel("Throughput [k cells / s]")
-    axes[1].set_title(f"(b) Stateful Throughput (Parity $\\Delta$={st['parity_max_abs_diff_fwi']:.1e})")
+    axes[1].set_title(f"(b) Stateful Throughput (Parity $\\Delta$={st['parity_max_abs_diff_fwi']:.2e})")
     axes[1].legend(loc="lower right", frameon=True, framealpha=0.9, fontsize=7.0)
 
     fig.tight_layout()
@@ -542,8 +577,8 @@ def build_interactive_dashboard(cons, b01, stage1, stage2, stage3, stage4, halo)
     </div>
     <div class="kpi orange">
       <div class="kpi-label">McSherry COST (Tier S3)</div>
-      <div class="kpi-val">{c_s3['spark_cost_cores_vs_b1_1t']} Spark cores</div>
-      <div class="kpi-sub">Best Spark: {c_s3['spark_best_sec']:.2f}s vs B1-1T: {c_s3['b1_1t_e2e_sec']:.2f}s</div>
+      <div class="kpi-val">{c_s3['spark_cost_cores_vs_b1_1t']}–8 Spark cores</div>
+      <div class="kpi-sub">Spark N=8: {c_s3['spark_best_sec']:.2f}s vs B1-1T: {c_s3['b1_1t_e2e_sec']:.2f}s (B1-6T: {c_s3['b1_6t_e2e_sec']:.2f}s)</div>
     </div>
     <div class="kpi crimson">
       <div class="kpi-label">Sedona ROC-AUC (2017 / 2023)</div>
@@ -553,7 +588,7 @@ def build_interactive_dashboard(cons, b01, stage1, stage2, stage3, stage4, halo)
     <div class="kpi">
       <div class="kpi-label">Streaming p50 / p95 Latency</div>
       <div class="kpi-val">{st['steady_latency_p50_ms']:.0f} / {st['steady_latency_p95_ms']:.0f} ms</div>
-      <div class="kpi-sub">Batch parity Δ = {st['parity_max_abs_diff_fwi']:.1e}</div>
+      <div class="kpi-sub">Batch parity Δ = {st['parity_max_abs_diff_fwi']:.2e}</div>
     </div>
     <div class="kpi teal">
       <div class="kpi-label">Amdahl Parallel Fraction (S3)</div>
@@ -603,8 +638,8 @@ def build_interactive_dashboard(cons, b01, stage1, stage2, stage3, stage4, halo)
       <img class="fig-img" src="{_b64('fig6_chile_fwi_maps')}" alt="Chile FWI Maps">
     </div>
     <div class="card">
-      <h2>Apache Sedona Spatial Join ROC-AUC Calibration &amp; CMIP6 2050 Projection</h2>
-      <p class="desc">Distributed ST_Contains validation against official VIIRS active fires comparing S2 Daily FWI, Raw ERA5, and Hourly FWI2025 peaks, alongside ACCESS-CM2 SSP5-8.5 2023 vs. 2050 distribution shift.</p>
+      <h2>Apache Sedona Spatial Join ROC Validation &amp; Illustrative 1-yr CMIP6 Run</h2>
+      <p class="desc">Distributed ST_Contains validation against official VIIRS active fires comparing 90-day S2/Raw ERA5 daily FWI and 15-day Hourly H-FWI (Van Wagner 1977 + daily BUI), alongside an illustrative single-year cold-started ACCESS-CM2 SSP5-8.5 pipeline run (2023 vs. 2050).</p>
       <img class="fig-img" src="{_b64('fig7_roc_auc_validation')}" alt="ROC-AUC and CMIP6">
     </div>
   </div>
