@@ -21,6 +21,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+from matplotlib.patches import FancyBboxPatch
 from matplotlib.ticker import FuncFormatter
 import numpy as np
 import pandas as pd
@@ -67,6 +68,183 @@ def _save(fig, name: str):
     fig.savefig(FIGS / f"{name}.png", dpi=300)
     plt.close(fig)
     print(f"[VIZ] Saved {name}.pdf & .png")
+
+
+def plot_fig0_architecture():
+    """Generate a clean IEEE vector diagram of the four-stage Spatial-First architecture."""
+    fig, ax = plt.subplots(figsize=(7.16, 3.45))
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 48)
+    ax.axis("off")
+
+    def box(x, y, w, h, title, body="", fc="#FFFFFF", ec=NAVY, lw=0.9,
+            title_color=None, ls="-", r=0.65, ts=4.65, bs=3.95):
+        p = FancyBboxPatch(
+            (x, y), w, h,
+            boxstyle=f"round,pad=0.08,rounding_size={r}",
+            facecolor=fc, edgecolor=ec, linewidth=lw, linestyle=ls, zorder=2
+        )
+        ax.add_patch(p)
+        tc = title_color if title_color is not None else ec
+        if body:
+            hy = y + h - 1.55
+            ax.text(x + w / 2, hy, title, ha="center", va="center",
+                    fontsize=ts, fontweight="bold", color=tc, zorder=3)
+            ax.text(x + w / 2, y + (hy - y - 0.55) / 2, body, ha="center", va="center",
+                    fontsize=bs, color="#1F2937", linespacing=1.24, zorder=3)
+        else:
+            ax.text(x + w / 2, y + h / 2, title, ha="center", va="center",
+                    fontsize=ts, fontweight="bold", color=tc, zorder=3)
+
+    def zone(x, y, w, h, label, fc, ec, ls="--", lw=0.85, label_color=None,
+             ls_size=4.6, dy=1.35):
+        p = FancyBboxPatch(
+            (x, y), w, h,
+            boxstyle="round,pad=0.1,rounding_size=0.85",
+            facecolor=fc, edgecolor=ec, linewidth=lw, linestyle=ls, zorder=1
+        )
+        ax.add_patch(p)
+        ax.text(x + w / 2, y + h - dy, label, ha="center", va="center",
+                fontsize=ls_size, fontweight="bold", linespacing=1.18,
+                color=label_color if label_color else ec, zorder=5,
+                bbox=dict(boxstyle="round,pad=0.12", fc=fc, ec="none", alpha=0.96))
+
+    def arrow(x1, y1, x2, y2, color=SLATE, lw=0.8, ls="-", rad=0.0,
+              label=None, lx=None, ly=None):
+        ax.annotate(
+            "", xy=(x2, y2), xytext=(x1, y1),
+            arrowprops=dict(
+                arrowstyle="-|>,head_length=0.42,head_width=0.22",
+                color=color, lw=lw, linestyle=ls,
+                connectionstyle=f"arc3,rad={rad}", shrinkA=0, shrinkB=0
+            ),
+            zorder=4
+        )
+        if label:
+            ax.text(lx if lx is not None else (x1 + x2) / 2,
+                    ly if ly is not None else (y1 + y2) / 2,
+                    label, fontsize=3.65, color=color, ha="center", va="center",
+                    bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.92),
+                    zorder=6)
+
+    # Outer single-host boundary
+    zone(18.0, 0.8, 81.4, 46.2,
+         "Single-Host Containerized Testbed  (AMD Ryzen 5 5500U, 6C/12T, 14 GiB RAM · Docker Compose)",
+         fc="#F8FAFC", ec="#475569", ls="-", lw=1.0, label_color="#1E293B", ls_size=5.0, dy=1.35)
+
+    # External public sources (left column)
+    ax.text(7.9, 45.1, "Public Data Sources\n(API-Key-Free)", ha="center", va="center",
+            fontsize=4.9, fontweight="bold", color="#1E293B", linespacing=1.18)
+    box(0.5, 34.8, 14.8, 6.8, "CR2MET v2.5", "0.05° daily · Zenodo\nHTTP 206 · 2.08 GB",
+        fc="#EBF5FB", ec=NAVY)
+    box(0.5, 26.2, 14.8, 6.8, "ARCO-ERA5", "0.25° 1h · GCS Zarr\n~140× chunk amp.",
+        fc="#EBF5FB", ec=NAVY)
+    box(0.5, 17.6, 14.8, 6.8, "NEX-GDDP-CMIP6", "0.25° daily · AWS S3\nACCESS-CM2 ssp585",
+        fc="#EBF5FB", ec=NAVY)
+    box(0.5, 8.6, 14.8, 6.8, "NASA FIRMS VIIRS", "375 m · HTTPS CSV\n134k Chile detections",
+        fc="#FDEDEC", ec=CRIMSON)
+
+    # Zone 1: Driver-side (single-node)
+    zone(19.2, 14.8, 19.6, 28.8, "Driver-Side\n(Single Node)",
+         fc="#E8F8F5", ec=TEAL, ls="--", ls_size=4.55, dy=1.95)
+    box(20.2, 27.6, 17.6, 11.8, "Stage 1: Ingest & Fusion",
+        "Mask 39,702 land cells\n5×5 bilinear regrid (0.05°)\nS₂ noon adj. & Bolton RH\nH3 Res-6 index\n(<420 MB peak RAM)",
+        fc="#FFFFFF", ec=TEAL, ts=4.5, bs=3.9)
+    box(20.2, 16.2, 17.6, 8.8, "Hourly H-FWI Proxy",
+        "Van Wagner (1977) HFFMC\n+ Stage 3 daily BUI (Numba)\n3.02M cell-h → daily max",
+        fc="#FFFFFF", ec=TEAL, ts=4.5, bs=3.9)
+
+    # Zone 2: Shared MinIO S3
+    zone(41.2, 14.8, 16.0, 28.8, "MinIO S3 (Shared)\n1 vCPU / 512 MiB",
+         fc="#FEF9E7", ec="#9A7D0A", ls="--", ls_size=4.5, dy=1.95)
+    box(42.2, 33.0, 14.0, 6.3, "stage1/ Shards", "Time-major Parquet\n(14-col fused cube)",
+        fc="#FFFFFF", ec="#9A7D0A", ts=4.45, bs=3.85)
+    box(42.2, 24.6, 14.0, 6.3, "stage2/ Buckets", "48 H3 ZSTD Parquet\n(Spatial-First)",
+        fc="#FFFFFF", ec="#9A7D0A", ts=4.45, bs=3.85)
+    box(42.2, 16.2, 14.0, 6.3, "outputs/ & tiers/", "FWI + checkpoints\nS1–S3 (Pq & Zarr)",
+        fc="#FFFFFF", ec="#9A7D0A", ts=4.45, bs=3.85)
+
+    # Zone 3: Distributed Spark Workers
+    zone(59.6, 14.8, 38.6, 28.8,
+         "Apache Spark 3.5 Workers\n(N ∈ {1,2,4,6,8} · 1 vCPU / 1 GiB each)",
+         fc="#EBF2F7", ec=NAVY, ls="--", ls_size=4.55, dy=1.95)
+    box(60.7, 29.4, 17.2, 10.0, "Stage 2: Corner-Turn",
+        "repartition(48, h3_bucket)\nsortWithinPartitions\n94.3 s one-time\n(1,400 MB shuffle)",
+        fc="#FFFFFF", ec=NAVY, ts=4.5, bs=3.85)
+    box(80.1, 29.4, 17.0, 10.0, "Stage 3: Stateful Scan",
+        "mapInPandas (1 file/task)\nO(1)-RAM Arrow–Numba\n0 B shuffle · 0 B spill\n70.97 s (14-col dual)",
+        fc="#FFFFFF", ec=NAVY, ts=4.5, bs=3.85)
+    box(60.7, 16.2, 17.2, 9.8, "Stage 4A: Streaming",
+        "applyInPandasWithState\n30-day daily replay\np50 = 32.3 s · float32\nΔ ≤ 3.05×10⁻⁵ vs. batch",
+        fc="#FFFFFF", ec=NAVY, ts=4.5, bs=3.85)
+    box(80.1, 16.2, 17.0, 9.8, "Stage 4B: Sedona 1.7",
+        "ST_Contains spatial join\n74,139 filtered VIIRS pts\nDaily ROC-AUC & PR-AUC\n(90 d & 15 d windows)",
+        fc="#FFFFFF", ec=NAVY, ts=4.5, bs=3.85)
+
+    # Bottom Zone: Mutually exclusive benchmark paths
+    zone(19.2, 1.8, 79.0, 9.0,
+         "Mutually Exclusive Benchmark & Sensitivity Paths  (never run concurrently with Spark)",
+         fc="#FDF2E9", ec=ORANGE, ls=":", ls_size=4.45, dy=1.25)
+    box(20.4, 2.7, 27.2, 5.5, "B₁: Single-Node Numba (1T / 6T)",
+        "Unthrottled 6C / 4 GiB · streaming S3\n8-col Pq → 6-col Pq (S3: 78.6 s @ 6T)",
+        fc="#FFFFFF", ec=ORANGE, ts=4.4, bs=3.8)
+    box(49.6, 2.7, 28.8, 5.5, "B₂: Mirrored Dask / Zarr Cluster",
+        "N ∈ {1..8} · 1 vCPU / 1 GiB (--profile dask)\n4×2D Zarr → 4-band Zarr (S3: 18.2 s @ N=8)",
+        fc="#FFFFFF", ec=ORANGE, ts=4.4, bs=3.8)
+    box(80.3, 2.7, 16.8, 5.5, "B₀ & Warm-Up Halo",
+        "B₀: pure-Python compute\nH ∈ [0,300] d convergence",
+        fc="#FFFFFF", ec=SLATE, ts=4.4, bs=3.8)
+
+    # Arrows: Sources -> Stage 1 (and ERA5 hourly -> H-FWI)
+    arrow(15.4, 38.2, 20.1, 36.2, NAVY)
+    arrow(15.4, 29.8, 20.1, 32.8, NAVY)
+    arrow(15.4, 21.0, 20.1, 29.4, NAVY)
+    arrow(15.4, 28.0, 20.1, 21.4, TEAL, ls="--", lw=0.72, label="15 d 1h", lx=17.4, ly=23.6)
+
+    # Stage 1 -> MinIO stage1/
+    arrow(37.9, 36.1, 42.1, 36.1, TEAL)
+
+    # MinIO stage1/ -> Stage 2 Corner-Turn
+    arrow(56.3, 36.2, 60.6, 36.2, NAVY)
+
+    # Stage 2 -> MinIO stage2/ (return write)
+    arrow(60.6, 32.2, 56.3, 29.2, "#9A7D0A", label="write", lx=58.5, ly=31.3)
+
+    # MinIO stage2/ -> Stage 3 (routed cleanly through open gap y=27.6)
+    ax.plot([56.3, 88.6], [27.6, 27.6], color=NAVY, lw=0.82, zorder=4)
+    arrow(88.6, 27.6, 88.6, 29.3, NAVY)
+    ax.text(69.3, 27.6, "Spatial-First read (0 shuffle)", fontsize=3.65, color=NAVY,
+            ha="center", va="center",
+            bbox=dict(boxstyle="round,pad=0.12", fc="#EBF2F7", ec="none", alpha=0.95), zorder=6)
+
+    # Stage 3 -> Stage 4B (daily FWI), outputs/ -> Stage 4A (ckpts), outputs/ -> H-FWI (daily BUI)
+    arrow(93.5, 29.3, 93.5, 26.1, NAVY, label="FWI", lx=95.5, ly=27.7)
+    arrow(56.3, 20.0, 60.6, 20.0, "#9A7D0A", label="ckpt", lx=58.5, ly=21.1)
+    arrow(42.1, 19.3, 37.9, 19.3, TEAL, label="BUI", lx=40.0, ly=20.4)
+
+    # Route 1 (y=13.7): Stage 3 -> MinIO outputs/ (Parquet + checkpoints)
+    ax.plot([82.0, 82.0, 79.0, 79.0, 54.0], [29.3, 27.0, 27.0, 13.7, 13.7],
+            color="#9A7D0A", lw=0.72, ls="-", zorder=4)
+    arrow(54.0, 13.7, 54.0, 16.1, "#9A7D0A", lw=0.72,
+          label="write FWI & ckpt", lx=67.0, ly=13.7)
+
+    # Route 2 (y=12.7): H-FWI daily max -> Stage 4B
+    ax.plot([29.0, 29.0, 86.2], [16.1, 12.7, 12.7], color=TEAL, lw=0.72, ls="--", zorder=4)
+    arrow(86.2, 12.7, 86.2, 16.1, TEAL, lw=0.72, ls="--",
+          label="hfwi_daily_max", lx=67.0, ly=12.7)
+
+    # Route 3 (y=11.7): FIRMS VIIRS -> Stage 4B
+    ax.plot([15.4, 90.4], [11.7, 11.7], color=CRIMSON, lw=0.72, ls="--", zorder=4)
+    arrow(90.4, 11.7, 90.4, 16.1, CRIMSON, lw=0.72, ls="--",
+          label="VIIRS CSV", lx=23.2, ly=11.7)
+
+    # MinIO outputs/ & tiers/ -> B1 & B2 (routed cleanly without crossing banner text)
+    ax.plot([46.2, 46.2, 44.0], [16.1, 10.9, 10.9], color=ORANGE, lw=0.7, zorder=2)
+    arrow(44.0, 10.9, 44.0, 8.3, ORANGE, lw=0.7)
+    ax.plot([49.8, 49.8, 52.8], [16.1, 10.9, 10.9], color=ORANGE, lw=0.7, zorder=2)
+    arrow(52.8, 10.9, 52.8, 8.3, ORANGE, lw=0.7)
+
+    _save(fig, "fig0_architecture")
 
 
 def plot_fig1_strong_scaling(cons: dict):
@@ -126,7 +304,7 @@ def plot_fig1_strong_scaling(cons: dict):
 def plot_fig2_cost_crossover(cons: dict, b01: dict):
     fig, axes = plt.subplots(1, 2, figsize=(7.16, 2.85))
     tiers = ["S1_2yr", "S2_6yr", "S3_14yr"]
-    tier_labels = ["S1: 2 yr\n(29.0M cd)", "S2: 6 yr\n(87.1M cd)", "S3: 14 yr\n(203.2M cd)"]
+    tier_labels = ["S1: 2 yr\n(29.0M cd)", "S2: 6 yr eq.\n(87.1M cd)", "S3: 14 yr eq.\n(203.2M cd)"]
     x = np.arange(len(tiers))
     w = 0.16
 
@@ -395,13 +573,13 @@ def plot_fig7_roc_auc_validation(stage4: dict, stage3: dict):
     for ax, yr in [(axes[0], "2017"), (axes[1], "2023")]:
         v = val[yr]
         ax.plot(v["roc_curve_s2"]["fpr"], v["roc_curve_s2"]["tpr"], color=NAVY, lw=1.7,
-                label=f"$S_2$ Daily 90d ({v['roc_auc_s2_daily']:.3f})")
+                label=f"$S_2$ Daily 90d ({v['roc_auc_s2_daily']:.4f})")
         ax.plot(v["roc_curve_raw"]["fpr"], v["roc_curve_raw"]["tpr"], color=ORANGE, lw=1.4, linestyle="--",
-                label=f"Raw ERA5 90d ({v['roc_auc_raw_era5_daily']:.3f})")
+                label=f"Raw ERA5 90d ({v['roc_auc_raw_era5_daily']:.4f})")
         ax.plot(v["roc_curve_hourly"]["fpr"], v["roc_curve_hourly"]["tpr"], color=CRIMSON, lw=1.5, linestyle="-.",
-                label=f"H-FWI 15d ({v['roc_auc_hourly_fwi2025_peak']:.3f})")
+                label=f"H-FWI Max 15d ({v['roc_auc_hourly_fwi2025_peak']:.4f})")
         # Explicitly document the apples-to-apples 15-day daily baseline AUC in the legend box
-        ax.plot([], [], " ", label=f"  [Daily 15d: {v['roc_auc_daily_on_hourly_window']:.3f}]")
+        ax.plot([], [], " ", label=f"  [$S_2$ Daily 15d: {v['roc_auc_daily_on_hourly_window']:.4f}]")
         ax.plot([0, 1], [0, 1], ":", color=SLATE, lw=0.9)
         ax.set_xlabel("False Positive Rate")
         ax.set_ylabel("True Positive Rate")
@@ -724,6 +902,7 @@ def main():
     stage4 = json.loads((METRICS / "stage4_streaming_sedona_summary.json").read_text())
     halo = json.loads((METRICS / "bench_halo_hypothesis.json").read_text())
 
+    plot_fig0_architecture()
     plot_fig1_strong_scaling(cons)
     plot_fig2_cost_crossover(cons, b01)
     plot_fig3_ousterhout_breakdown(stage3)
